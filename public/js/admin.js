@@ -31,10 +31,11 @@
   $('tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    ['students', 'lessons', 'inbox', 'events', 'settings'].forEach((t) => $('t-' + t).classList.toggle('hidden', t !== b.dataset.t));
+    ['students', 'lessons', 'inbox', 'landing', 'events', 'settings'].forEach((t) => $('t-' + t).classList.toggle('hidden', t !== b.dataset.t));
     if (b.dataset.t === 'lessons') loadLessons();
     if (b.dataset.t === 'events') loadEvents();
     if (b.dataset.t === 'inbox') loadInbox();
+    if (b.dataset.t === 'landing') loadLanding();
     if (b.dataset.t === 'students') loadUsers();
     if (b.dataset.t === 'settings') loadSettings();
   };
@@ -396,6 +397,87 @@
       } else return;
       loadInbox();
     } catch (ex) { if (ex.message !== 'auth') alert(ex.message); }
+  });
+
+  /* ----------------------------------------------------- басты бет */
+  const LAND = [
+    ['Басты блок', [
+      ['hero_eyebrow', 'Жоғарғы кішкене жазу'], ['hero_title', 'Курс атауы (жаңа жол — Enter)', 1], ['hero_age', 'Жас аралығы'],
+      ['hero_lead', 'Қысқаша сипаттама', 1], ['hero_focus', 'Ерекшеленген жолақ', 1],
+      ['sign_name', 'Фото астындағы аты'], ['sign_role', 'Фото астындағы мамандығы'],
+      ['whatsapp', 'WhatsApp нөмірі (мысалы 77011234567). Бос болса, батырма көрінбейді'],
+      ['hero_photo', 'Басты фото', 'img'],
+    ]],
+    ['Жас кезеңдері', [
+      ['kez_title', 'Тақырып'], ['kez_sub', 'Түсініктеме', 1],
+      ['stage1_t', '1-кезең'], ['stage1_s', '1-кезең сипаттамасы'], ['stage2_t', '2-кезең'], ['stage2_s', '2-кезең сипаттамасы'],
+      ['stage3_t', '3-кезең'], ['stage3_s', '3-кезең сипаттамасы'], ['stage4_t', '4-кезең'], ['stage4_s', '4-кезең сипаттамасы'],
+      ['stage5_t', '5-кезең'], ['stage5_s', '5-кезең сипаттамасы'], ['babies', 'Сәбилер суреті (кең сурет)', 'img'],
+    ]],
+    ['Оқу қалай өтеді', [
+      ['how_title', 'Тақырып'], ['how_sub', 'Түсініктеме', 1],
+      ['f1_t', '1-артықшылық'], ['f1_s', '1-артықшылық мәтіні', 1], ['f2_t', '2-артықшылық'], ['f2_s', '2-артықшылық мәтіні', 1],
+      ['f3_t', '3-артықшылық'], ['f3_s', '3-артықшылық мәтіні', 1],
+    ]],
+    ['Автор', [
+      ['author_name', 'Аты-жөні'], ['author_role', 'Мамандығы'], ['author_bio', 'Өзі туралы', 1],
+      ['instagram', 'Instagram (мысалы @akerke.zhalgaskyzy)'], ['author_photo', 'Автор фотосы', 'img'],
+    ]],
+  ];
+  let landDefaults = null;
+  async function loadLanding() {
+    if (!landDefaults) {
+      const html = await (await fetch('/')).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      landDefaults = {};
+      doc.querySelectorAll('[data-e]').forEach((el) => {
+        const k = el.dataset.e;
+        if (k in landDefaults) return;
+        landDefaults[k] = el.tagName === 'IMG' ? el.getAttribute('src') : k === 'whatsapp' ? '' : el.innerHTML.replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim();
+      });
+    }
+    const saved = await (await fetch('/api/landing')).json();
+    $('landForm').innerHTML = LAND.map(([g, fields]) => `<div class="card"><b>${g}</b><div class="lgroup" style="margin-top:.7rem">${fields.map(([k, label, kind]) => {
+      if (kind === 'img') {
+        return `<div class="field"><label>${label}</label><div class="limg"><img src="${esc(saved[k] || landDefaults[k] || '')}" alt="">
+          <label class="btn btn-line btn-sm">Фото ауыстыру<input type="file" accept="image/jpeg,image/png,image/webp" data-limg="${k}" hidden></label>
+          ${saved[k] ? `<button type="button" class="btn btn-line btn-sm" data-lreset="${k}">Бастапқы фото</button>` : ''}</div></div>`;
+      }
+      const v = saved[k] ?? '';
+      const ph = esc(landDefaults[k] || '');
+      return `<div class="field"><label>${label}</label>${kind ? `<textarea class="input" name="${k}" placeholder="${ph}">${esc(v || landDefaults[k] || '')}</textarea>`
+        : `<input class="input" name="${k}" placeholder="${ph}" value="${esc(v || landDefaults[k] || '')}">`}</div>`;
+    }).join('')}</div></div>`).join('') + '<div class="lsave"><button class="btn btn-berry">Сақтау</button><a class="btn btn-line" href="/" target="_blank">Басты бетті ашу ↗</a></div>';
+  }
+  $('landForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const vals = {};
+    new FormData(e.target).forEach((v, k) => {
+      // Бастапқы мәтінмен бірдей болса — сақтамаймыз (кейін дизайн жаңарса, жаңа мәтін көрінеді)
+      if (String(v).trim() !== String(landDefaults[k] || '').trim()) vals[k] = v;
+    });
+    const saved = await (await fetch('/api/landing')).json();
+    ['hero_photo', 'author_photo', 'babies'].forEach((k) => { if (saved[k]) vals[k] = saved[k]; });
+    await api('/api/admin/landing', { method: 'PUT', json: vals });
+    toast('Басты бет сақталды ✓');
+    loadLanding();
+  };
+  $('landForm').addEventListener('change', async (e) => {
+    const k = e.target.dataset.limg; const f = e.target.files?.[0];
+    if (!k || !f) return;
+    if (f.size > 15 * 1024 * 1024) return alert('Фото 15 МБ-тан аспауы керек.');
+    toast('Фото жүктелуде…');
+    const r = await fetch('/api/admin/landing/image/' + k, { method: 'PUT', headers: { 'X-Filename': encodeURIComponent(f.name), 'Content-Type': 'application/octet-stream' }, body: f });
+    if (!r.ok) return alert((await r.json().catch(() => ({}))).message || 'Жүктеу сәтсіз');
+    toast('Фото ауыстырылды ✓');
+    loadLanding();
+  });
+  $('landForm').addEventListener('click', async (e) => {
+    const k = e.target.dataset.lreset; if (!k) return;
+    if (!confirm('Бастапқы фотоны қайтару керек пе?')) return;
+    const saved = await (await fetch('/api/landing')).json();
+    await api('/api/admin/landing', { method: 'PUT', json: { ...saved, [k]: '' } });
+    loadLanding();
   });
 
   /* ------------------------------------------------------- events */

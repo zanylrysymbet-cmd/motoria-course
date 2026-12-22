@@ -28,6 +28,11 @@
   .ib { display: grid; gap: .5rem; margin-bottom: .7rem; }
   .ib textarea { width: 100%; }
   .ibq { margin: 0; background: var(--rose-50); border-radius: 10px; padding: .55rem .7rem; }
+  .lgroup { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .4rem 1rem; }
+  .lgroup .field textarea { min-height: 4.5rem; width: 100%; }
+  .limg { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+  .limg img { width: 110px; height: 110px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+  .lsave { position: sticky; bottom: 0; background: var(--bg, #f9f4f6); padding: .8rem 0; display: flex; gap: .6rem; align-items: center; }
   .tabs { display: flex; gap: .3rem; background: var(--rose-100); padding: .25rem; border-radius: 12px; }
   .tabs button { border: 0; background: none; padding: .5rem .9rem; border-radius: 9px; font-weight: 600; color: var(--muted); font-size: .9rem; }
   .tabs button.on { background: #fff; color: var(--berry); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -81,6 +86,7 @@
     <button data-t="students" class="on">Студенттер</button>
     <button data-t="lessons">Сабақтар және видео</button>
     <button data-t="inbox">Сұрақтар мен тапсырмалар<span id="inboxBadge"></span></button>
+    <button data-t="landing">Басты бет</button>
     <button data-t="events">Бұзушылықтар</button>
     <button data-t="settings">Баптаулар</button>
   </div>
@@ -132,6 +138,14 @@
     <div id="ibQ"></div>
     <div id="ibH" style="margin-top:1.5rem"></div>
     <div id="ibT" style="margin-top:1.5rem"></div>
+  </section>
+
+  <!-- Басты бет -->
+  <section id="t-landing" class="hidden">
+    <h1>Басты бет</h1>
+    <p class="muted" style="max-width:60rem">Сайттың басты бетіндегі мәтіндер мен фотоларды өзгертіңіз. Өрісті бос қалдырсаңыз, бастапқы мәтін көрсетіледі.
+      Өзгерістер <b>«Сақтау»</b> батырмасын басқанда сайтқа шығады. <a href="/" target="_blank">Басты бетті ашу ↗</a></p>
+    <form id="landForm"></form>
   </section>
 
   <!-- Оқиғалар -->

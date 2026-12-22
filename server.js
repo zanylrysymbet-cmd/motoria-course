@@ -24,6 +24,8 @@ const FILES_DIR = path.join(DATA_DIR, 'files');      // сабақ матери�
 const HW_DIR = path.join(DATA_DIR, 'homework');      // студенттердің үй тапсырмасы файлдары
 fs.mkdirSync(FILES_DIR, { recursive: true });
 fs.mkdirSync(HW_DIR, { recursive: true });
+const SITE_DIR = path.join(DATA_DIR, 'site');        // басты беттің фотолары
+fs.mkdirSync(SITE_DIR, { recursive: true });
 
 /* ------------------------------------------------------------------ DB */
 const db = new DatabaseSync(path.join(DATA_DIR, 'motoria.db'));
@@ -353,6 +355,12 @@ function courseTree(userId, access) {
     })),
   }));
 }
+
+// Басты беттің әкімші өзгерткен мәтіндері мен фотолары
+const LANDING_IMAGES = ['hero_photo', 'author_photo', 'babies'];
+const getLanding = () => { try { return JSON.parse(getSetting('landing', '{}')); } catch { return {}; } };
+app.get('/api/landing', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.json(getLanding()); });
+app.use('/site', express.static(SITE_DIR, { maxAge: '7d', dotfiles: 'deny' }));
 
 // Ашық бағдарлама (басты бетке)
 app.get('/api/program', (req, res) => res.json({ modules: courseTree(null) }));
@@ -840,6 +848,33 @@ adminRouter.post('/update', async (req, res) => {
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+});
+
+// Басты бетті өзгерту
+adminRouter.put('/landing', express.json({ limit: '1mb' }), (req, res) => {
+  const cur = getLanding();
+  const out = {};
+  for (const [k, v] of Object.entries(req.body || {})) {
+    if (!/^[a-z0-9_]{1,40}$/.test(k)) continue;
+    if (LANDING_IMAGES.includes(k)) { if (v === '' && cur[k]) fs.rm(path.join(SITE_DIR, path.basename(cur[k])), { force: true }, () => {}); else if (cur[k]) out[k] = cur[k]; continue; }
+    const t = String(v ?? '').slice(0, 5000);
+    if (t.trim()) out[k] = t;
+  }
+  setSetting('landing', JSON.stringify(out));
+  res.json({ ok: true });
+});
+adminRouter.put('/landing/image/:key', (req, res) => {
+  const key = req.params.key;
+  if (!LANDING_IMAGES.includes(key)) return res.status(400).json({ message: 'Белгісіз фото' });
+  const ext = path.extname(decodeURIComponent(String(req.headers['x-filename'] || ''))).toLowerCase();
+  if (!['.jpg', '.jpeg', '.png', '.webp'].includes(ext)) return res.status(400).json({ message: 'Тек JPG, PNG немесе WEBP сурет.' });
+  saveUpload(req, res, SITE_DIR, 15 * 1024 * 1024, (f) => {
+    const cur = getLanding();
+    if (cur[key]) fs.rm(path.join(SITE_DIR, path.basename(cur[key])), { force: true }, () => {});
+    cur[key] = '/site/' + f.stored;
+    setSetting('landing', JSON.stringify(cur));
+    res.json({ ok: true, url: cur[key] });
+  });
 });
 
 adminRouter.get('/settings', (req, res) => res.json({ sequential: getSetting('sequential', '0') === '1' }));
