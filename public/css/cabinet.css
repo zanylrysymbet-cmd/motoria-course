@@ -120,3 +120,9 @@ body.capture-guard .player-inner { visibility: hidden; }
 .fs-btn { position: absolute; z-index: 7; top: .7rem; right: .7rem; border: 0; border-radius: 10px; padding: .45rem; background: rgba(18,7,17,.55); color: #fff; display: grid; place-items: center; opacity: .75; }
 .fs-btn:hover { opacity: 1; }
 .player:fullscreen { border-radius: 0; aspect-ratio: auto; }
+
+/* Жабық модульдер */
+.tm.locked > button { opacity: .55; cursor: not-allowed; }
+.tm.locked .mt small { display: block; font-size: .72rem; color: var(--muted); font-weight: 400; }
+.mod-card.locked { opacity: .55; cursor: not-allowed; }
+.mod-card.locked small { color: var(--muted); }

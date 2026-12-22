@@ -4,6 +4,7 @@
   const fmtDate = (s) => (s ? s.replace('T', ' ').slice(0, 16) : '—');
   const fmtSize = (n) => (n > 1e9 ? (n / 1e9).toFixed(2) + ' ГБ' : (n / 1e6).toFixed(1) + ' МБ');
   let users = [];
+  let allModules = [];
   let totalLessons = 0;
 
   function toast(msg) {
@@ -34,6 +35,7 @@
     if (b.dataset.t === 'lessons') loadLessons();
     if (b.dataset.t === 'events') loadEvents();
     if (b.dataset.t === 'students') loadUsers();
+    if (b.dataset.t === 'settings') loadSettings();
   };
   $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.replace('/kiru'); };
 
@@ -67,6 +69,7 @@
   async function loadUsers() {
     const d = await api('/api/admin/users');
     users = d.users; totalLessons = d.total_lessons;
+    allModules = (await api('/api/admin/lessons')).modules;
     const active = users.filter((u) => !u.blocked).length;
     $('stats').textContent = `Барлығы: ${users.length} студент · белсенді: ${active} · курста ${totalLessons} тақырып`;
     renderUsers();
@@ -91,6 +94,7 @@
           <td><input type="date" class="input" style="padding:.3rem .4rem;width:140px" data-act="until" value="${u.access_until || ''}"></td>
           <td><div class="acts">
             <button class="btn btn-line btn-sm" data-act="device" ${u.device_bound ? '' : 'disabled'} title="Студент жаңа құрылғыдан кіре алатын болады">Құрылғыны босату</button>
+            <button class="btn btn-line btn-sm" data-act="mods" title="Бұл студентке қай модульдер ашық">Модульдер: ${u.modules_mode === 'custom' ? u.module_ids.length + ' таңдалған' : 'жалпы'}</button>
             <button class="btn btn-line btn-sm" data-act="pw">Жаңа құпиясөз</button>
             <button class="btn btn-line btn-sm" data-act="block">${u.blocked ? 'Ашу' : 'Бұғаттау'}</button>
             <button class="btn btn-line btn-sm" data-act="del" style="color:#9b1c33">Өшіру</button>
@@ -100,11 +104,35 @@
   }
   $('filter').oninput = renderUsers;
 
+  function toggleModPicker(tr, u) {
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('pick-row')) return next.remove();
+    const custom = u.modules_mode === 'custom';
+    const row = document.createElement('tr');
+    row.className = 'pick-row'; row.dataset.id = u.id;
+    row.innerHTML = `<td colspan="7"><div class="pick">
+      <label><input type="radio" name="mmode" value="all" ${custom ? '' : 'checked'}> <b>Жалпы</b> — «Сабақтар» бөлімінде ашық модульдердің бәрі</label>
+      <label><input type="radio" name="mmode" value="custom" ${custom ? 'checked' : ''}> <b>Тек таңдалған модульдер</b> (жабық модульдер де бұл студентке ашылады):</label>
+      <div class="pick-list">${allModules.map((m) => `<label><input type="checkbox" data-pick="${m.id}" ${u.module_ids.includes(m.id) ? 'checked' : ''}> ${esc(m.num)}. ${esc(m.title)}</label>`).join('')}</div>
+      <button class="btn btn-berry btn-sm" data-act="savemods">Сақтау</button>
+    </div></td>`;
+    tr.after(row);
+  }
+
   $('users').addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
     const id = Number(b.closest('tr').dataset.id);
     const u = users.find((x) => x.id === id);
     try {
+      if (b.dataset.act === 'mods') return toggleModPicker(b.closest('tr'), u);
+      if (b.dataset.act === 'savemods') {
+        const row = b.closest('tr');
+        const mode = row.querySelector('input[name=mmode]:checked').value;
+        const ids = [...row.querySelectorAll('input[data-pick]:checked')].map((x) => Number(x.dataset.pick));
+        await api('/api/admin/users/' + id, { method: 'PATCH', json: { modules_mode: mode, module_ids: ids } });
+        toast('Модульдер сақталды');
+        return loadUsers();
+      }
       if (b.dataset.act === 'device') {
         if (!confirm(`${u.name || u.login}: құрылғыны босату керек пе? Ол келесі кірген құрылғыға байланады.`)) return;
         await api('/api/admin/users/' + id, { method: 'PATCH', json: { reset_device: true } });
@@ -137,7 +165,8 @@
     const { modules } = await api('/api/admin/lessons');
     $('mods').innerHTML = modules.map((m) => `
       <div class="card mod">
-        <div class="mod-h"><span class="tag">${esc(m.num)} МОДУЛЬ</span><input value="${esc(m.title)}" data-mod="${m.id}" title="Модуль атауын өзгерту"></div>
+        <div class="mod-h"><span class="tag">${esc(m.num)} МОДУЛЬ</span><input value="${esc(m.title)}" data-mod="${m.id}" title="Модуль атауын өзгерту">
+          <label class="mod-open"><input type="checkbox" data-modopen="${m.id}" ${m.is_open ? 'checked' : ''}> ${m.is_open ? 'Студенттерге ашық' : 'Жабық'}</label></div>
         ${m.lessons.map(lessonHtml).join('')}
         <button class="btn btn-line btn-sm" data-add="${m.id}">+ Тақырып қосу</button>
       </div>`).join('');
@@ -181,6 +210,11 @@
   // Атауларды автоматты сақтау
   $('mods').addEventListener('change', async (e) => {
     const t = e.target;
+    if (t.dataset.modopen) {
+      await api('/api/admin/modules/' + t.dataset.modopen, { method: 'PATCH', json: { is_open: t.checked } });
+      toast(t.checked ? 'Модуль студенттерге ашылды' : 'Модуль жабылды');
+      return loadLessons();
+    }
     if (t.dataset.mod) { await api('/api/admin/modules/' + t.dataset.mod, { method: 'PATCH', json: { title: t.value } }); toast('Модуль атауы сақталды'); return; }
     const les = t.closest('.les');
     if (!les) return;
@@ -272,6 +306,15 @@
   }
 
   /* ----------------------------------------------------- settings */
+  async function loadSettings() {
+    const d = await api('/api/admin/settings');
+    $('seq').checked = d.sequential;
+  }
+  $('seq').onchange = async () => {
+    await api('/api/admin/settings', { method: 'PATCH', json: { sequential: $('seq').checked } });
+    toast($('seq').checked ? 'Кезекпен ашу қосылды' : 'Кезекпен ашу өшірілді');
+  };
+
   $('pwForm').onsubmit = async (e) => {
     e.preventDefault();
     const m = $('pwMsg');

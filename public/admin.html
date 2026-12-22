@@ -13,6 +13,10 @@
   body { background: #faf6f8; }
   .adm-top { display: flex; align-items: center; gap: 1rem; padding: .9rem clamp(1rem, 3vw, 2rem); background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
   .adm-top .brand { margin-right: auto; }
+  .mod-open { display: flex; align-items: center; gap: .35rem; font-size: .85rem; font-weight: 600; white-space: nowrap; color: var(--berry); cursor: pointer; }
+  .pick { display: grid; gap: .5rem; padding: .6rem .2rem; }
+  .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .35rem .9rem; padding-left: 1.4rem; font-size: .88rem; }
+  .pick button { justify-self: start; }
   .tabs { display: flex; gap: .3rem; background: var(--rose-100); padding: .25rem; border-radius: 12px; }
   .tabs button { border: 0; background: none; padding: .5rem .9rem; border-radius: 9px; font-weight: 600; color: var(--muted); font-size: .9rem; }
   .tabs button.on { background: #fff; color: var(--berry); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -39,6 +43,7 @@
   .mod-h { display: flex; gap: .7rem; align-items: center; margin-bottom: .6rem; }
   .mod-h .tag { font-size: .74rem; font-weight: 700; color: var(--berry); background: var(--rose-100); border-radius: 7px; padding: .25rem .5rem; }
   .mod-h input { flex: 1; font-family: var(--serif); font-size: 1.1rem; font-weight: 600; color: var(--plum-800); border: 1px solid transparent; background: none; border-radius: 8px; padding: .3rem .5rem; }
+  .mod-h .mod-open input { flex: none; width: auto; }
   .mod-h input:hover, .mod-h input:focus { border-color: var(--line); background: #fff; outline: none; }
   .les { border: 1px solid var(--line); border-radius: 12px; padding: .8rem; margin-bottom: .55rem; background: #fff; }
   .les-row { display: grid; grid-template-columns: 70px 1fr auto; gap: .6rem; align-items: center; }
@@ -102,6 +107,7 @@
   <!-- Сабақтар -->
   <section id="t-lessons" class="hidden">
     <h1>Сабақтар және видео</h1>
+    <p class="muted" style="max-width:60rem">Әр модульдің жанындағы <b>«Студенттерге ашық»</b> белгісі арқылы модульді ашасыз немесе жабасыз. Жабық модуль студентке құлыппен көрінеді.</p>
     <p class="muted" style="max-width:60rem">Әр тақырыпқа видео файлды (MP4) осы жерге жүктеңіз <b>немесе</b> Kinescope сілтемесін қойыңыз.
       Экран жазудан ең мықты қорғаныс — Kinescope-тағы DRM қорғанысы (төменде «Баптаулар» бөлімін қараңыз).</p>
     <div id="mods"></div>
@@ -120,6 +126,14 @@
   <!-- Баптаулар -->
   <section id="t-settings" class="hidden">
     <h1>Баптаулар</h1>
+    <div class="card" style="max-width:760px">
+      <b>Модульдерді кезекпен ашу</b>
+      <label style="display:flex;gap:.6rem;align-items:flex-start;margin-top:.8rem;cursor:pointer">
+        <input type="checkbox" id="seq" style="margin-top:.25rem">
+        <span>Студент алдыңғы модульдің <b>барлық видеосын</b> көріп бітірмейінше, келесі модуль ашылмайды.
+          <small class="muted" style="display:block">Модульдің өзі «Сабақтар» бөлімінде ашық болуы (немесе студентке жеке берілуі) де керек.</small></span>
+      </label>
+    </div>
     <div class="card" style="max-width:520px">
       <b>Әкімші құпиясөзін ауыстыру</b>
       <form id="pwForm" style="margin-top:1rem">

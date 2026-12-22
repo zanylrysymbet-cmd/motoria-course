@@ -3,6 +3,8 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let me = null;
   let modules = [];
+  let openFlat = [];
+  const LOCK = { closed: 'Бұл модуль әлі ашылмаған', sequence: 'Алдыңғы модульді аяқтағанда ашылады' };
   let flat = [];
   let current = null;
   let video = null;
@@ -39,6 +41,7 @@
   async function loadCourse() {
     modules = (await api('/api/course')).modules;
     flat = modules.flatMap((m) => m.lessons.map((l) => ({ ...l, module: m })));
+    openFlat = flat.filter((l) => l.module.open);
     renderTree();
     renderProgress();
     renderModGrid();
@@ -48,7 +51,7 @@
     const done = flat.filter((l) => l.done).length;
     $('pcount').textContent = `${done} / ${flat.length}`;
     $('pbar').style.width = flat.length ? (done / flat.length) * 100 + '%' : 0;
-    const next = flat.find((l) => !l.done) || flat[0];
+    const next = openFlat.find((l) => !l.done) || openFlat[0];
     const btn = $('continueBtn');
     btn.querySelector('span').textContent = done ? 'Оқуды жалғастыру' : 'Оқуды бастау';
     btn.onclick = () => next && go(next.id);
@@ -61,6 +64,11 @@
       if (q && !ls.length) return '';
       const done = m.lessons.filter((l) => l.done).length;
       const open = q || (current && current.module.id === m.id);
+      if (!m.open) {
+        return `<div class="tm locked" data-m="${m.id}" title="${LOCK[m.lock] || LOCK.closed}">
+        <button type="button"><span class="num">${esc(m.num)}</span><span class="mt">${esc(m.title)}<small>${LOCK[m.lock] || LOCK.closed}</small></span><span class="mp">🔒</span></button>
+      </div>`;
+      }
       return `<div class="tm ${open ? 'open' : ''}" data-m="${m.id}">
         <button type="button"><span class="num">${esc(m.num)}</span><span class="mt">${esc(m.title)}</span><span class="mp">${done}/${m.lessons.length}</span></button>
         <ul>${ls.map((l) => `<li><a href="#/sabaq/${l.id}" class="${l.done ? 'done' : ''} ${l.has_video ? '' : 'novideo'} ${current && current.id === l.id ? 'active' : ''}">
@@ -74,6 +82,13 @@
   function renderModGrid() {
     $('modGrid').innerHTML = modules.map((m) => {
       const done = m.lessons.filter((l) => l.done).length;
+      if (!m.open) {
+        return `<div class="mod-card locked">
+        <span class="tag">🔒 ${esc(m.num)} МОДУЛЬ</span>
+        <h3>${esc(m.title)}</h3>
+        <small>${LOCK[m.lock] || LOCK.closed}</small>
+      </div>`;
+      }
       return `<button class="mod-card" data-first="${m.lessons[0]?.id || ''}">
         <span class="tag">${esc(m.num)} МОДУЛЬ</span>
         <h3>${esc(m.title)}</h3>
@@ -81,7 +96,7 @@
         <small>${done} / ${m.lessons.length} тақырып</small>
       </button>`;
     }).join('');
-    $('modGrid').querySelectorAll('.mod-card').forEach((c) => (c.onclick = () => c.dataset.first && go(c.dataset.first)));
+    $('modGrid').querySelectorAll('button.mod-card').forEach((c) => (c.onclick = () => c.dataset.first && go(c.dataset.first)));
   }
 
   function go(id) { location.hash = '#/sabaq/' + id; }
@@ -109,8 +124,8 @@
 
   async function openLesson(id) {
     stopVideo();
-    const d = await api('/api/lessons/' + id);
-    if (d.error) return showOverview();
+    const d = await api('/api/lessons/' + id).catch(() => ({ error: 'x' }));
+    if (d.error) { location.hash = ''; return showOverview(); }
     const item = flat.find((l) => l.id === id);
     current = { ...item, hasVideo: !!d.video };
     $('overview').classList.add('hidden');
@@ -182,6 +197,10 @@
     const l = flat.find((x) => x.id === current.id);
     l.done = done;
     modules.forEach((m) => m.lessons.forEach((x) => { if (x.id === current.id) x.done = done; }));
+    // Кезекпен ашу қосулы болса, келесі модуль ашылған болуы мүмкін
+    const before = modules.filter((m) => m.open).length;
+    const fresh = (await api('/api/course')).modules;
+    if (fresh.filter((m) => m.open).length !== before) { await loadCourse(); return; }
     renderTree($('search').value);
     renderProgress();
     renderModGrid();

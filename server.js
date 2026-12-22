@@ -79,12 +79,31 @@ CREATE TABLE IF NOT EXISTS events (
 );
 `);
 
+// Модульді ашу/жабу бағаны (ескі базаларға қосылады; басында тек 1-модуль ашық)
+if (!db.prepare('PRAGMA table_info(modules)').all().some((c) => c.name === 'is_open')) {
+  db.exec('ALTER TABLE modules ADD COLUMN is_open INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE modules SET is_open = 1 WHERE pos = (SELECT MIN(pos) FROM modules)');
+}
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS user_modules (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, module_id)
+);`);
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'modules_mode')) {
+  db.exec("ALTER TABLE users ADD COLUMN modules_mode TEXT NOT NULL DEFAULT 'all'");
+}
+const getSetting = (k, d) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? d;
+const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, String(v));
+
 // Бағдарламаны бірінші рет толтыру
 if (db.prepare('SELECT COUNT(*) c FROM modules').get().c === 0) {
-  const insM = db.prepare('INSERT INTO modules (pos, num, title) VALUES (?, ?, ?)');
+  const insM = db.prepare('INSERT INTO modules (pos, num, title, is_open) VALUES (?, ?, ?, ?)');
   const insL = db.prepare('INSERT INTO lessons (module_id, pos, code, title) VALUES (?, ?, ?, ?)');
   COURSE.forEach((m, i) => {
-    const { lastInsertRowid } = insM.run(i + 1, m.num, m.title);
+    const { lastInsertRowid } = insM.run(i + 1, m.num, m.title, i === 0 ? 1 : 0);
     m.lessons.forEach(([code, title], j) => insL.run(lastInsertRowid, j + 1, code, title));
   });
 }
@@ -138,6 +157,30 @@ function deviceLabel(ua = '') {
 }
 function publicUser(u) {
   return { id: u.id, login: u.login, name: u.name, phone: u.phone, role: u.role, access_until: u.access_until };
+}
+
+/* Модульге рұқсат:
+   1) студентке «таңдалған модульдер» берілсе — тек солар, әйтпесе әкімші ашқан модульдер;
+   2) «кезекпен ашу» қосулы болса — алдыңғы рұқсат етілген модульдің видеосы бар
+      барлық сабағы көрілгенде ғана келесісі ашылады. */
+function moduleAccess(user) {
+  const mods = db.prepare('SELECT * FROM modules ORDER BY pos').all();
+  const out = new Map();
+  if (user.role === 'admin') { mods.forEach((m) => out.set(m.id, { open: true })); return out; }
+  const picked = user.modules_mode === 'custom'
+    ? new Set(db.prepare('SELECT module_id FROM user_modules WHERE user_id = ?').all(user.id).map((r) => r.module_id)) : null;
+  const sequential = getSetting('sequential', '0') === '1';
+  const done = new Set(db.prepare('SELECT lesson_id FROM progress WHERE user_id = ?').all(user.id).map((r) => r.lesson_id));
+  const lessons = db.prepare("SELECT id, module_id FROM lessons WHERE video_type != 'none'").all();
+  let prevComplete = true;
+  for (const m of mods) {
+    const allowed = picked ? picked.has(m.id) : !!m.is_open;
+    if (!allowed) { out.set(m.id, { open: false, reason: 'closed' }); continue; }
+    if (sequential && !prevComplete) { out.set(m.id, { open: false, reason: 'sequence' }); continue; }
+    out.set(m.id, { open: true });
+    prevComplete = lessons.filter((l) => l.module_id === m.id).every((l) => done.has(l.id));
+  }
+  return out;
 }
 
 // Алғашқы әкімші
@@ -253,12 +296,13 @@ app.post('/api/logout', (req, res) => {
 app.get('/api/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) }));
 
 /* ----------------------------------------------------------- course */
-function courseTree(userId) {
+function courseTree(userId, access) {
   const mods = db.prepare('SELECT * FROM modules ORDER BY pos').all();
   const lessons = db.prepare('SELECT * FROM lessons ORDER BY pos').all();
   const done = new Set(userId ? db.prepare('SELECT lesson_id FROM progress WHERE user_id = ?').all(userId).map((r) => r.lesson_id) : []);
   return mods.map((m) => ({
     id: m.id, num: m.num, title: m.title,
+    ...(access ? { open: access.get(m.id)?.open ?? false, lock: access.get(m.id)?.reason || null } : {}),
     lessons: lessons.filter((l) => l.module_id === m.id).map((l) => ({
       id: l.id, code: l.code, title: l.title,
       ...(userId ? { has_video: l.video_type !== 'none', done: done.has(l.id) } : {}),
@@ -269,12 +313,13 @@ function courseTree(userId) {
 // Ашық бағдарлама (басты бетке)
 app.get('/api/program', (req, res) => res.json({ modules: courseTree(null) }));
 
-app.get('/api/course', requireUser, (req, res) => res.json({ modules: courseTree(req.user.id) }));
+app.get('/api/course', requireUser, (req, res) => res.json({ modules: courseTree(req.user.id, moduleAccess(req.user)) }));
 
 app.get('/api/lessons/:id', requireUser, (req, res) => {
   const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.id));
   if (!l) return res.status(404).json({ error: 'not_found' });
   const m = db.prepare('SELECT * FROM modules WHERE id = ?').get(l.module_id);
+  if (!moduleAccess(req.user).get(m.id)?.open) return res.status(403).json({ error: 'module_closed' });
   const done = !!db.prepare('SELECT 1 FROM progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id);
   let video = null;
   if (l.video_type === 'file') video = { type: 'file', src: `/media/${l.id}?v=${l.video_size || 0}` };
@@ -306,6 +351,7 @@ app.get('/media/:id', (req, res) => {
   if (req.headers['sec-fetch-dest'] && !['video', 'empty'].includes(req.headers['sec-fetch-dest'])) return res.status(403).end();
   const l = db.prepare("SELECT * FROM lessons WHERE id = ? AND video_type = 'file'").get(Number(req.params.id));
   if (!l) return res.status(404).end();
+  if (!moduleAccess(r.user).get(l.module_id)?.open) return res.status(403).end();
   const file = path.join(VIDEO_DIR, path.basename(l.video_ref));
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Disposition', 'inline');
@@ -329,6 +375,8 @@ adminRouter.get('/users', (req, res) => {
       id: u.id, login: u.login, name: u.name, phone: u.phone, blocked: !!u.blocked,
       access_until: u.access_until, created_at: u.created_at, last_login: u.last_login, last_seen: u.last_seen,
       device_bound: !!u.device_id, device_info: u.device_info, done_count: u.done_count, denied_count: u.denied_count,
+      modules_mode: u.modules_mode || 'all',
+      module_ids: db.prepare('SELECT module_id FROM user_modules WHERE user_id = ?').all(u.id).map((r) => r.module_id),
     })),
   });
 });
@@ -365,6 +413,15 @@ adminRouter.patch('/users/:id', express.json(), (req, res) => {
   if ('blocked' in b) {
     db.prepare('UPDATE users SET blocked = ? WHERE id = ?').run(b.blocked ? 1 : 0, id);
     if (b.blocked) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+  }
+  if ('modules_mode' in b) {
+    const mode = b.modules_mode === 'custom' ? 'custom' : 'all';
+    db.prepare('UPDATE users SET modules_mode = ? WHERE id = ?').run(mode, id);
+    db.prepare('DELETE FROM user_modules WHERE user_id = ?').run(id);
+    if (mode === 'custom' && Array.isArray(b.module_ids)) {
+      const ins = db.prepare('INSERT OR IGNORE INTO user_modules (user_id, module_id) SELECT ?, id FROM modules WHERE id = ?');
+      b.module_ids.forEach((mid) => ins.run(id, Number(mid)));
+    }
   }
   if (b.reset_device) {
     db.prepare('UPDATE users SET device_id = NULL, device_info = NULL WHERE id = ?').run(id);
@@ -409,6 +466,7 @@ adminRouter.get('/lessons', (req, res) => {
 adminRouter.patch('/modules/:id', express.json(), (req, res) => {
   const t = String(req.body?.title || '').trim();
   if (t) db.prepare('UPDATE modules SET title = ? WHERE id = ?').run(t, Number(req.params.id));
+  if (typeof req.body?.is_open === 'boolean') db.prepare('UPDATE modules SET is_open = ? WHERE id = ?').run(req.body.is_open ? 1 : 0, Number(req.params.id));
   res.json({ ok: true });
 });
 
@@ -503,6 +561,12 @@ adminRouter.delete('/lessons/:id/video', (req, res) => {
   const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.id));
   removeVideoFile(l);
   db.prepare("UPDATE lessons SET video_type = 'none', video_ref = NULL, video_name = NULL, video_size = NULL WHERE id = ?").run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+adminRouter.get('/settings', (req, res) => res.json({ sequential: getSetting('sequential', '0') === '1' }));
+adminRouter.patch('/settings', express.json(), (req, res) => {
+  if (typeof req.body?.sequential === 'boolean') setSetting('sequential', req.body.sequential ? '1' : '0');
   res.json({ ok: true });
 });
 
