@@ -147,8 +147,13 @@ echo
 echo "=============================================="
 echo " Сайт дайын:      $URL"
 echo " Әкімші панелі:   $URL/admin"
+# Сайт алғаш қосылғанда пароль файлы жасалады — пайда болғанша күтеміз (ең көбі 2 минут)
+for i in $(seq 1 60); do [ -f "$DATA_DIR/ADMIN_PAROL.txt" ] && break; sleep 2; done
+echo "----------------------------------------------"
 if [ -f "$DATA_DIR/ADMIN_PAROL.txt" ]; then
-  echo "----------------------------------------------"
   cat "$DATA_DIR/ADMIN_PAROL.txt"
+else
+  journalctl -u motoria --no-pager 2>/dev/null | grep -E 'Әкімші (логині|паролі)' | tail -n 2 || true
+  echo "(Пароль табылмады. Сайт журналы:)"; journalctl -u motoria --no-pager -n 15 2>/dev/null || true
 fi
 echo "=============================================="
