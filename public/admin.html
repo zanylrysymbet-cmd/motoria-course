@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Әкімші панелі · MOTORIA KIDS</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  body { background: #faf6f8; }
+  .adm-top { display: flex; align-items: center; gap: 1rem; padding: .9rem clamp(1rem, 3vw, 2rem); background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
+  .adm-top .brand { margin-right: auto; }
+  .tabs { display: flex; gap: .3rem; background: var(--rose-100); padding: .25rem; border-radius: 12px; }
+  .tabs button { border: 0; background: none; padding: .5rem .9rem; border-radius: 9px; font-weight: 600; color: var(--muted); font-size: .9rem; }
+  .tabs button.on { background: #fff; color: var(--berry); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .page { max-width: 1240px; margin: 0 auto; padding: 1.6rem clamp(1rem, 3vw, 2rem) 4rem; }
+  h1 { font-family: var(--serif); color: var(--plum-800); margin: 0 0 .3rem; font-size: 1.8rem; }
+  .muted { color: var(--muted); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.2rem; margin-bottom: 1rem; }
+  .grid5 { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr auto; gap: .6rem; align-items: end; }
+  .grid5 .field { margin: 0; }
+  @media (max-width: 900px) { .grid5 { grid-template-columns: 1fr 1fr; } }
+  .creds { background: var(--rose-50); border: 1px dashed var(--berry); border-radius: 12px; padding: 1rem; margin-top: 1rem; white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; position: relative; }
+  .creds .btn { position: absolute; right: .7rem; top: .7rem; font-family: var(--sans); }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th { text-align: left; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; padding: .6rem .5rem; border-bottom: 1px solid var(--line); }
+  td { padding: .7rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td small { display: block; color: var(--muted); }
+  .pill { display: inline-block; font-size: .74rem; font-weight: 600; padding: .15rem .5rem; border-radius: 99px; }
+  .pill.ok { background: #e7f6ee; color: #1f6b43; }
+  .pill.bad { background: #fde8ec; color: #9b1c33; }
+  .pill.warn { background: #fff4dc; color: #8a5a00; }
+  .acts { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .tbl-wrap { overflow-x: auto; }
+  .mod { margin-bottom: 1.2rem; }
+  .mod-h { display: flex; gap: .7rem; align-items: center; margin-bottom: .6rem; }
+  .mod-h .tag { font-size: .74rem; font-weight: 700; color: var(--berry); background: var(--rose-100); border-radius: 7px; padding: .25rem .5rem; }
+  .mod-h input { flex: 1; font-family: var(--serif); font-size: 1.1rem; font-weight: 600; color: var(--plum-800); border: 1px solid transparent; background: none; border-radius: 8px; padding: .3rem .5rem; }
+  .mod-h input:hover, .mod-h input:focus { border-color: var(--line); background: #fff; outline: none; }
+  .les { border: 1px solid var(--line); border-radius: 12px; padding: .8rem; margin-bottom: .55rem; background: #fff; }
+  .les-row { display: grid; grid-template-columns: 70px 1fr auto; gap: .6rem; align-items: center; }
+  .les-row .input { padding: .5rem .7rem; }
+  .vstate { font-size: .82rem; }
+  .les-more { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .8rem; }
+  @media (max-width: 800px) { .les-more { grid-template-columns: 1fr; } .les-row { grid-template-columns: 60px 1fr; } }
+  .up { border: 1.5px dashed var(--rose-300); border-radius: 12px; padding: .8rem; text-align: center; font-size: .85rem; color: var(--muted); }
+  .up.drag { background: var(--rose-100); border-color: var(--berry); }
+  .prog { height: 8px; background: var(--rose-200); border-radius: 99px; overflow: hidden; margin-top: .5rem; }
+  .prog i { display: block; height: 100%; background: var(--berry); width: 0; }
+  textarea.input { min-height: 80px; resize: vertical; }
+  .stat { display: inline-flex; flex-direction: column; margin-right: 2rem; }
+  .stat b { font-size: 1.5rem; color: var(--plum-800); }
+</style>
+</head>
+<body>
+<header class="adm-top">
+  <a class="brand" href="/">
+    <img src="/img/logo.png" alt="">
+    <span><b>MOTORIA KIDS</b><small>Әкімші панелі</small></span>
+  </a>
+  <div class="tabs" id="tabs">
+    <button data-t="students" class="on">Студенттер</button>
+    <button data-t="lessons">Сабақтар және видео</button>
+    <button data-t="events">Бұзушылықтар</button>
+    <button data-t="settings">Баптаулар</button>
+  </div>
+  <a class="btn btn-line btn-sm" href="/kabinet">Кабинетті көру</a>
+  <button class="btn btn-line btn-sm" id="logout">Шығу</button>
+</header>
+
+<main class="page">
+  <!-- Студенттер -->
+  <section id="t-students">
+    <h1>Студенттер</h1>
+    <p class="muted" id="stats"></p>
+    <div class="card">
+      <b>Жаңа студент қосу</b>
+      <p class="muted" style="margin:.2rem 0 1rem;font-size:.88rem">Логин мен құпиясөзді бос қалдырсаңыз, жүйе өзі жасайды. Студент алғаш кірген құрылғыға байланады.</p>
+      <form id="addForm" class="grid5">
+        <div class="field"><label>Аты-жөні</label><input class="input" name="name" required placeholder="Айгүл Серікқызы"></div>
+        <div class="field"><label>Телефон</label><input class="input" name="phone" placeholder="+7 7__ ___ __ __"></div>
+        <div class="field"><label>Логин (міндетті емес)</label><input class="input" name="login" placeholder="auto"></div>
+        <div class="field"><label>Құпиясөз (міндетті емес)</label><input class="input" name="password" placeholder="auto"></div>
+        <div class="field"><label>Қолжетімділік мерзімі</label><input class="input" name="access_until" type="date"></div>
+        <button class="btn btn-berry">Қосу</button>
+      </form>
+      <div class="alert alert-err hidden" id="addErr" style="margin-top:1rem"></div>
+      <div class="creds hidden" id="creds"></div>
+    </div>
+    <div class="card">
+      <input class="input" id="filter" placeholder="Іздеу: аты, логин, телефон" style="max-width:340px;margin-bottom:.8rem">
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Студент</th><th>Логин</th><th>Құрылғы</th><th>Прогресс</th><th>Соңғы кіру</th><th>Мерзімі</th><th>Әрекеттер</th></tr></thead>
+        <tbody id="users"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- Сабақтар -->
+  <section id="t-lessons" class="hidden">
+    <h1>Сабақтар және видео</h1>
+    <p class="muted" style="max-width:60rem">Әр тақырыпқа видео файлды (MP4) осы жерге жүктеңіз <b>немесе</b> Kinescope сілтемесін қойыңыз.
+      Экран жазудан ең мықты қорғаныс — Kinescope-тағы DRM қорғанысы (төменде «Баптаулар» бөлімін қараңыз).</p>
+    <div id="mods"></div>
+  </section>
+
+  <!-- Оқиғалар -->
+  <section id="t-events" class="hidden">
+    <h1>Бұзушылықтар журналы</h1>
+    <p class="muted">Басқа құрылғыдан кіру әрекеттері, скриншот пернелері, әзірлеуші құралдарын ашу әрекеттері.</p>
+    <div class="card tbl-wrap"><table>
+      <thead><tr><th>Уақыт (UTC)</th><th>Студент</th><th>Оқиға</th><th>Толығырақ</th></tr></thead>
+      <tbody id="events"></tbody>
+    </table></div>
+  </section>
+
+  <!-- Баптаулар -->
+  <section id="t-settings" class="hidden">
+    <h1>Баптаулар</h1>
+    <div class="card" style="max-width:520px">
+      <b>Әкімші құпиясөзін ауыстыру</b>
+      <form id="pwForm" style="margin-top:1rem">
+        <div class="field"><label>Ескі құпиясөз</label><input class="input" type="password" name="old_password" required></div>
+        <div class="field"><label>Жаңа құпиясөз (кемінде 8 таңба)</label><input class="input" type="password" name="new_password" required minlength="8"></div>
+        <div class="alert hidden" id="pwMsg"></div>
+        <button class="btn btn-berry">Сақтау</button>
+      </form>
+    </div>
+    <div class="card" style="max-width:760px">
+      <b>Экран жазудан қорғау туралы</b>
+      <ul class="muted" style="font-size:.9rem;padding-left:1.1rem">
+        <li>Сайт әр видеоның үстіне студенттің <b>аты, логині, телефоны</b> жазылған жылжымалы су белгісін қояды — видео таралса, кім таратқаны бірден көрінеді.</li>
+        <li>Видеоны жүктеп алу батырмасы, оң жақ батырма, PrintScreen, басқа терезеге өткенде ойнату бұғатталады.</li>
+        <li>Экран жазғанда видеоның <b>қара болып шығуы</b> тек DRM арқылы мүмкін. Ол үшін видеоларды <b>Kinescope</b>-қа (kinescope.io) жүктеп, DRM қорғанысын қосып, сілтемесін осы жерге қойыңыз. Kinescope баптауларында сайтыңыздың доменін ғана рұқсат етіңіз.</li>
+        <li>Телефон камерасымен экранды түсіруді ешбір сайт тоқтата алмайды — сол үшін су белгісі керек.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<script src="/js/admin.js"></script>
+</body>
+</html>

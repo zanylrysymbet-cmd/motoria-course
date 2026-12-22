@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Оқу кабинеті · MOTORIA KIDS</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/cabinet.css">
+</head>
+<body class="cab protected">
+
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="/kabinet">
+    <img src="/img/logo.png" alt="MOTORIA KIDS">
+    <span><b>MOTORIA KIDS</b><small>by Akerke Zhalgaskyzy</small></span>
+  </a>
+
+  <div class="sb-label">Курс</div>
+  <a class="sb-link" href="#" data-view="overview">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    Курсқа шолу
+  </a>
+
+  <div class="sb-label">Модульдер</div>
+  <nav id="tree"></nav>
+
+  <div class="sb-bottom">
+    <div class="progress-card">
+      <div class="pc-row"><span>Танысқан тақырыптар</span><b id="pcount">0 / 0</b></div>
+      <div class="bar"><i id="pbar"></i></div>
+    </div>
+    <div class="user-card">
+      <span class="avatar" id="avatar">?</span>
+      <span class="uc-text"><b id="uname">—</b><small id="ulogin"></small></span>
+      <button class="icon-btn" id="logout" title="Шығу">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+      </button>
+    </div>
+  </div>
+</aside>
+<div class="scrim" id="scrim"></div>
+
+<div class="main">
+  <header class="bar-top">
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Мәзір">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <div class="crumbs" id="crumbs"><span>MOTORIA KIDS</span> / <b>Оқу кабинеті</b></div>
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="search" placeholder="Тақырып іздеу">
+    </label>
+    <span class="lock-badge">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      Жабық курс
+    </span>
+  </header>
+
+  <!-- Шолу -->
+  <section id="overview" class="view">
+    <div class="hero">
+      <div class="hero-text">
+        <span class="eyebrow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
+          Мамандарға арналған курс
+        </span>
+        <h1>Моторлық<br>онтогенез</h1>
+        <p class="age">0–18 ай</p>
+        <p class="lead">Баланың қозғалыс дамуы, биомеханикасы және хендлинг.</p>
+        <p class="focus">0–18 ай арасында кездесетін патологиялар, диагностика, терапия</p>
+        <div class="actions">
+          <button class="btn btn-pink" id="continueBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <span>Оқуды бастау</span>
+          </button>
+          <a class="btn btn-ghost" href="#modulder">Бағдарлама</a>
+        </div>
+      </div>
+      <div class="hero-photo">
+        <img src="/img/akerke.jpg" alt="Ақерке Жалғасқызы">
+        <div class="sign"><b>Ақерке Жалғасқызы</b><span>Педиатр-реабилитолог</span></div>
+      </div>
+    </div>
+
+    <h2 class="h2">Жас кезеңдері</h2>
+    <div class="stages">
+      <div class="stage"><b>0–3 ай</b><span>Бас бақылауы</span></div>
+      <div class="stage"><b>4–6 ай</b><span>Аунау және тірек</span></div>
+      <div class="stage"><b>7–9 ай</b><span>Отыру және еңбектеу</span></div>
+      <div class="stage"><b>10–12 ай</b><span>Вертикализация</span></div>
+      <div class="stage"><b>13–18 ай</b><span>Өздігінен жүру</span></div>
+    </div>
+
+    <h2 class="h2" id="modulder">Модульдер</h2>
+    <div class="mod-grid" id="modGrid"></div>
+  </section>
+
+  <!-- Сабақ -->
+  <section id="lesson" class="view hidden">
+    <div class="lesson-head">
+      <span class="tag" id="lModule"></span>
+      <h1 id="lTitle"></h1>
+    </div>
+    <div class="player" id="player">
+      <div class="player-inner" id="playerInner"></div>
+      <div class="wm-layer" id="wmLayer"></div>
+      <button class="fs-btn" id="fsBtn" title="Толық экран">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      </button>
+      <div class="shield hidden" id="shield">
+        <div>
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <b>Сабақ кідіртілді</b>
+          <span>Жалғастыру үшін осы терезеге оралып, басыңыз.</span>
+        </div>
+      </div>
+    </div>
+    <div class="lesson-actions">
+      <button class="btn btn-line" id="prevBtn">← Алдыңғы</button>
+      <button class="btn btn-berry" id="doneBtn">Танысып шықтым ✓</button>
+      <button class="btn btn-line" id="nextBtn">Келесі →</button>
+    </div>
+    <div class="lesson-desc" id="lDesc"></div>
+  </section>
+</div>
+
+<script src="/js/protect.js"></script>
+<script src="/js/cabinet.js"></script>
+</body>
+</html>

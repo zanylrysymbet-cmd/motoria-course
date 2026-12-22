@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# MOTORIA KIDS — Ubuntu VPS-ке орнату скрипті
+# Қолдану:
+#   bash setup.sh                 — IP арқылы (http://СЕРВЕР_IP)
+#   bash setup.sh motoria.kz      — домен + HTTPS (домен алдын ала серверге бағытталуы керек)
+# Қайта іске қоссаңыз — сайтты жаңартады, студенттер мен видеолар сақталады.
+set -euo pipefail
+
+DOMAIN="${1:-}"
+APP_DIR=/opt/motoria
+DATA_DIR=/var/lib/motoria
+SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+if [ "$(id -u)" -ne 0 ]; then echo "root ретінде іске қосыңыз (sudo bash setup.sh)"; exit 1; fi
+
+echo ">>> 1/6 Пакеттер орнатылуда..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl ca-certificates nginx rsync
+
+echo ">>> 2/6 Node.js 22 орнатылуда..."
+NODE_MAJOR=$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)
+if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+fi
+node -v
+
+echo ">>> 3/6 Сайт файлдары көшірілуде..."
+id motoria >/dev/null 2>&1 || useradd --system --home "$APP_DIR" --shell /usr/sbin/nologin motoria
+mkdir -p "$APP_DIR" "$DATA_DIR"
+rsync -a --delete --exclude node_modules --exclude data --exclude setup.sh "$SRC_DIR"/ "$APP_DIR"/
+cd "$APP_DIR"
+npm install --omit=dev --no-audit --no-fund
+chown -R motoria:motoria "$APP_DIR" "$DATA_DIR"
+
+SECURE=0
+[ -n "$DOMAIN" ] && SECURE=1
+
+echo ">>> 4/6 Сервис іске қосылуда..."
+cat > /etc/systemd/system/motoria.service <<EOF
+[Unit]
+Description=MOTORIA KIDS course site
+After=network.target
+
+[Service]
+User=motoria
+WorkingDirectory=$APP_DIR
+Environment=PORT=3000
+Environment=DATA_DIR=$DATA_DIR
+Environment=SECURE_COOKIES=$SECURE
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable motoria >/dev/null
+systemctl restart motoria
+
+echo ">>> 5/6 nginx бапталуда..."
+SERVER_NAME="${DOMAIN:-_}"
+cat > /etc/nginx/sites-available/motoria <<EOF
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name $SERVER_NAME;
+
+    client_max_body_size 8G;
+    proxy_request_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+EOF
+rm -f /etc/nginx/sites-enabled/default
+ln -sf /etc/nginx/sites-available/motoria /etc/nginx/sites-enabled/motoria
+nginx -t
+systemctl reload nginx
+
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow 'Nginx Full' >/dev/null || true
+fi
+
+if [ -n "$DOMAIN" ]; then
+  echo ">>> 6/6 HTTPS сертификаты алынуда ($DOMAIN)..."
+  apt-get install -y certbot python3-certbot-nginx
+  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
+  URL="https://$DOMAIN"
+else
+  echo ">>> 6/6 HTTPS өткізіп жіберілді (домен көрсетілмеді)"
+  URL="http://$(curl -fsS4 https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')"
+fi
+
+sleep 2
+echo
+echo "=============================================="
+echo " Сайт дайын:      $URL"
+echo " Әкімші панелі:   $URL/admin"
+if [ -f "$DATA_DIR/ADMIN_PAROL.txt" ]; then
+  echo "----------------------------------------------"
+  cat "$DATA_DIR/ADMIN_PAROL.txt"
+fi
+echo "=============================================="
