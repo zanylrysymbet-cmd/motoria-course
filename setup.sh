@@ -25,7 +25,8 @@ $APT install -y curl ca-certificates nginx rsync
 echo ">>> 2/6 Node.js 22 орнатылуда..."
 NODE_MAJOR=$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)
 if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  for i in 1 2 3 4 5; do curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource.sh && break; sleep 15; done
+  bash /tmp/nodesource.sh
   $APT install -y nodejs
 fi
 node -v
