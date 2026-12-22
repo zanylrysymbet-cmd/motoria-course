@@ -23,9 +23,10 @@ export HOME="${HOME:-/root}"
 APT="apt-get -o DPkg::Lock::Timeout=900"
 # Сервер жаңа іске қосылғанда жүйелік жаңарту жүріп жатуы мүмкін — оны күтеміз
 echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/90motoria-lock
-# Алғашқы іске қосылғандағы unattended-upgrades аяқталғанша күтеміз (ең көбі 60 минут)
-for i in $(seq 1 360); do
-  pgrep -f unattended-upgr >/dev/null || break
+# Алғашқы іске қосылғандағы unattended-upgrades аяқталғанша күтеміз (ең көбі 30 минут)
+# (Тек нағыз жаңартуды тексереміз: unattended-upgrade-shutdown әрдайым жұмыс істеп тұрады)
+for i in $(seq 1 180); do
+  pgrep -f '/usr/bin/unattended-upgrade( |$)' >/dev/null || break
   [ $((i % 6)) -eq 1 ] && echo "Жүйелік жаңарту аяқталуын күтудеміз..."
   sleep 10
 done
