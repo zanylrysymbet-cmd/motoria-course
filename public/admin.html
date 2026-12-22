@@ -162,6 +162,20 @@
   <section id="t-settings" class="hidden">
     <h1>Баптаулар</h1>
     <div class="card" style="max-width:760px">
+      <b>HTTPS (қорғалған байланыс 🔒)</b>
+      <div id="httpsState" class="muted" style="font-size:.9rem;margin:.5rem 0"></div>
+      <ol class="muted" style="font-size:.88rem;padding-left:1.1rem">
+        <li>ps.kz → Домены → DNS: <b>A</b>-жазба, атауы <b>@</b>, мәні — осы сервердің IP адресі (және <b>www</b> үшін де).</li>
+        <li>1–2 сағаттан кейін төменге доменді жазып, «HTTPS қосу» басыңыз.</li>
+        <li>Сосын ps.kz-те сервердің «Управление» → <b>«Перезагрузить»</b> басыңыз да, 15 минут күтіңіз.</li>
+      </ol>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <input class="input" id="httpsDomain" placeholder="motoriakids.kz" style="max-width:260px">
+        <button class="btn btn-berry btn-sm" id="httpsBtn" type="button">HTTPS қосу</button>
+      </div>
+      <div class="alert hidden" id="httpsMsg" style="margin-top:.7rem"></div>
+    </div>
+    <div class="card" style="max-width:760px">
       <b>Сайтты жаңарту</b>
       <p class="muted" style="font-size:.9rem">Сайтқа өзгеріс енгізілгенде (жаңа мүмкіндік, мәтін, дизайн) осы батырманы басыңыз.
         Студенттер, видеолар, тапсырмалар — бәрі сақталады. Сайт 10–20 секундқа тоқтап, қайта қосылады.</p>

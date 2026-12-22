@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const COURSE = require('./course');
 const { execFileSync } = require('child_process');
+const dns = require('dns').promises;
 const REPO_TARBALL = 'https://github.com/zanylrysymbet-cmd/motoria-course/archive/refs/heads/main.tar.gz';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -875,6 +876,39 @@ adminRouter.put('/landing/image/:key', (req, res) => {
     setSetting('landing', JSON.stringify(cur));
     res.json({ ok: true, url: cur[key] });
   });
+});
+
+// HTTPS: доменді тексеріп, келесі қайта жүктелуде орнатушыға тапсырамыз
+async function publicIp() {
+  for (const u of ['https://api.ipify.org', 'https://ifconfig.me/ip']) {
+    try { const r = await fetch(u, { signal: AbortSignal.timeout(6000) }); if (r.ok) return (await r.text()).trim(); } catch { /* келесісі */ }
+  }
+  return null;
+}
+adminRouter.get('/https', (req, res) => {
+  const read = (f) => { try { return fs.readFileSync(path.join(DATA_DIR, f), 'utf8').trim(); } catch { return ''; } };
+  res.json({
+    domain: read('https-domain'),
+    status: read('https-status'),
+    pending: !fs.existsSync(path.join(DATA_DIR, '.installed')) && !!read('https-domain'),
+    secure: req.headers['x-forwarded-proto'] === 'https',
+  });
+});
+adminRouter.post('/https', express.json(), async (req, res) => {
+  const domain = String(req.body?.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return res.status(400).json({ message: 'Доменді дұрыс жазыңыз, мысалы: motoriakids.kz' });
+  let ips = [];
+  try { ips = await dns.resolve4(domain); } catch { /* табылмады */ }
+  const mine = await publicIp();
+  if (!ips.length) return res.status(400).json({ message: `${domain} әлі ешқандай IP-ге бағытталмаған. ps.kz-те DNS бөліміне A-жазба қосыңыз${mine ? ' (мәні: ' + mine + ')' : ''} да, 1–2 сағаттан кейін қайталаңыз.` });
+  if (mine && !ips.includes(mine) && !req.body?.force) {
+    return res.status(400).json({ message: `${domain} қазір ${ips.join(', ')} адресіне бағытталған, ал бұл сервер — ${mine}. DNS-тегі A-жазбаны ${mine} деп түзетіңіз.` });
+  }
+  fs.writeFileSync(path.join(DATA_DIR, 'https-domain'), domain + '\n');
+  fs.rmSync(path.join(DATA_DIR, 'https-status'), { force: true });
+  // Белгі өшсе, сервер қайта жүктелгенде орнатушы қайта іске қосылып, сертификат алады
+  fs.rmSync(path.join(DATA_DIR, '.installed'), { force: true });
+  res.json({ ok: true, domain });
 });
 
 adminRouter.get('/settings', (req, res) => res.json({ sequential: getSetting('sequential', '0') === '1' }));

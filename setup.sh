@@ -9,6 +9,10 @@ set -euo pipefail
 DOMAIN="${1:-}"
 APP_DIR=/opt/motoria
 DATA_DIR=/var/lib/motoria
+# Домен әкімші панелінде («Баптаулар» → HTTPS) берілген болса, соны аламыз
+if [ -z "$DOMAIN" ] && [ -f "$DATA_DIR/https-domain" ]; then
+  DOMAIN="$(tr -cd 'a-z0-9.-' < "$DATA_DIR/https-domain" | head -c 200)"
+fi
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 if [ "$(id -u)" -ne 0 ]; then echo "root ретінде іске қосыңыз (sudo bash setup.sh)"; exit 1; fi
@@ -117,8 +121,20 @@ fi
 if [ -n "$DOMAIN" ]; then
   echo ">>> 6/6 HTTPS сертификаты алынуда ($DOMAIN)..."
   $APT install -y certbot python3-certbot-nginx
-  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
-  URL="https://$DOMAIN"
+  DOMS=(-d "$DOMAIN")
+  getent hosts "www.$DOMAIN" >/dev/null && DOMS+=(-d "www.$DOMAIN")
+  if certbot --nginx "${DOMS[@]}" --non-interactive --agree-tos --register-unsafely-without-email --redirect --keep-until-expiring > /tmp/certbot.log 2>&1; then
+    echo "ok $DOMAIN $(date -u +%F)" > "$DATA_DIR/https-status"
+    URL="https://$DOMAIN"
+  else
+    # Сертификат алынбаса, сайт http арқылы жұмысын жалғастырады
+    { echo "fail $DOMAIN $(date -u +%F)"; tail -n 5 /tmp/certbot.log; } > "$DATA_DIR/https-status"
+    sed -i 's/^Environment=SECURE_COOKIES=1/Environment=SECURE_COOKIES=0/' /etc/systemd/system/motoria.service
+    systemctl daemon-reload; systemctl restart motoria
+    URL="http://$DOMAIN"
+  fi
+  chown motoria:motoria "$DATA_DIR/https-status"
+  cat "$DATA_DIR/https-status"
 else
   echo ">>> 6/6 HTTPS өткізіп жіберілді (домен көрсетілмеді)"
   URL="http://$(curl -fsS4 https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')"

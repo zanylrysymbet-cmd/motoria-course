@@ -508,9 +508,33 @@
     } catch (ex) { $('updMsg').textContent = ' ' + ex.message; b.disabled = false; }
   };
 
+  async function loadHttps() {
+    const h = await api('/api/admin/https');
+    let t;
+    if (h.secure) t = `✅ Сайт HTTPS арқылы жұмыс істеп тұр: <b>https://${esc(h.domain || location.host)}</b>`;
+    else if (h.pending) t = `⏳ <b>${esc(h.domain)}</b> үшін HTTPS дайын тұр. ps.kz-те серверді <b>«Перезагрузить»</b> басыңыз да, 15 минуттан кейін <b>https://${esc(h.domain)}/admin</b> ашыңыз.`;
+    else if (h.status.startsWith('ok')) t = `✅ Сертификат алынды. Сайтты мына адреспен ашыңыз: <b><a href="https://${esc(h.domain)}/admin">https://${esc(h.domain)}/admin</a></b>`;
+    else if (h.status.startsWith('fail')) t = `❌ Сертификат алынбады. DNS дұрыс па, тексеріп, қайталаңыз.<pre style="white-space:pre-wrap;font-size:.75rem">${esc(h.status)}</pre>`;
+    else t = 'HTTPS әлі қосылмаған. Студенттерге сайтты HTTPS қосылғаннан кейін беріңіз.';
+    $('httpsState').innerHTML = t;
+    if (h.domain) $('httpsDomain').value = h.domain;
+  }
+  $('httpsBtn').onclick = async () => {
+    const m = $('httpsMsg'); m.classList.add('hidden');
+    $('httpsBtn').disabled = true;
+    try {
+      await api('/api/admin/https', { method: 'POST', json: { domain: $('httpsDomain').value } });
+      m.className = 'alert alert-ok';
+      m.innerHTML = 'Домен тексерілді ✓ Енді ps.kz-те серверді <b>«Перезагрузить»</b> басыңыз. 15 минуттан кейін сайт <b>https://</b> арқылы ашылады.';
+      loadHttps();
+    } catch (ex) { m.className = 'alert alert-err'; m.textContent = ex.message; }
+    $('httpsBtn').disabled = false;
+  };
+
   async function loadSettings() {
     const d = await api('/api/admin/settings');
     $('seq').checked = d.sequential;
+    loadHttps();
   }
   $('seq').onchange = async () => {
     await api('/api/admin/settings', { method: 'PATCH', json: { sequential: $('seq').checked } });
