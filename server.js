@@ -8,6 +8,8 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const COURSE = require('./course');
+const { execFileSync } = require('child_process');
+const REPO_TARBALL = 'https://github.com/zanylrysymbet-cmd/motoria-course/archive/refs/heads/main.tar.gz';
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -18,6 +20,10 @@ const SECURE_COOKIES = process.env.SECURE_COOKIES === '1';
 const MAX_UPLOAD = 8 * 1024 * 1024 * 1024; // 8 GB
 
 fs.mkdirSync(VIDEO_DIR, { recursive: true });
+const FILES_DIR = path.join(DATA_DIR, 'files');      // сабақ материалдары
+const HW_DIR = path.join(DATA_DIR, 'homework');      // студенттердің үй тапсырмасы файлдары
+fs.mkdirSync(FILES_DIR, { recursive: true });
+fs.mkdirSync(HW_DIR, { recursive: true });
 
 /* ------------------------------------------------------------------ DB */
 const db = new DatabaseSync(path.join(DATA_DIR, 'motoria.db'));
@@ -94,6 +100,44 @@ CREATE TABLE IF NOT EXISTS user_modules (
 );`);
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'modules_mode')) {
   db.exec("ALTER TABLE users ADD COLUMN modules_mode TEXT NOT NULL DEFAULT 'all'");
+}
+db.exec(`
+CREATE TABLE IF NOT EXISTS lesson_files (
+  id INTEGER PRIMARY KEY,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, stored TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS questions (
+  id INTEGER PRIMARY KEY,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, answer TEXT, answered_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS quiz_items (
+  id INTEGER PRIMARY KEY,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL, text TEXT NOT NULL, options TEXT NOT NULL, correct INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quiz_results (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  score INTEGER NOT NULL, total INTEGER NOT NULL, answers TEXT, attempts INTEGER NOT NULL DEFAULT 1,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, lesson_id)
+);
+CREATE TABLE IF NOT EXISTS homework (
+  id INTEGER PRIMARY KEY,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT DEFAULT '', file_stored TEXT, file_name TEXT, file_size INTEGER,
+  status TEXT NOT NULL DEFAULT 'sent', feedback TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')), reviewed_at TEXT,
+  UNIQUE (lesson_id, user_id)
+);`);
+if (!db.prepare('PRAGMA table_info(lessons)').all().some((c) => c.name === 'homework_task')) {
+  db.exec("ALTER TABLE lessons ADD COLUMN homework_task TEXT NOT NULL DEFAULT ''");
 }
 const getSetting = (k, d) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? d;
 const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, String(v));
@@ -324,10 +368,21 @@ app.get('/api/lessons/:id', requireUser, (req, res) => {
   let video = null;
   if (l.video_type === 'file') video = { type: 'file', src: `/media/${l.id}?v=${l.video_size || 0}` };
   else if (l.video_type === 'embed') video = { type: 'embed', src: l.video_ref };
+  const uid = req.user.id;
+  const quizItems = db.prepare('SELECT id, text, options FROM quiz_items WHERE lesson_id = ? ORDER BY pos').all(l.id);
+  const qr = db.prepare('SELECT score, total, answers, attempts, at FROM quiz_results WHERE user_id = ? AND lesson_id = ?').get(uid, l.id);
+  const hw = db.prepare('SELECT text, file_name, file_size, status, feedback, created_at, reviewed_at FROM homework WHERE user_id = ? AND lesson_id = ?').get(uid, l.id);
   res.json({
     lesson: { id: l.id, code: l.code, title: l.title, description: l.description, done },
     module: { id: m.id, num: m.num, title: m.title },
     video,
+    materials: db.prepare('SELECT id, name, size FROM lesson_files WHERE lesson_id = ? ORDER BY id').all(l.id),
+    quiz: quizItems.length ? {
+      items: quizItems.map((q) => ({ id: q.id, text: q.text, options: JSON.parse(q.options) })),
+      result: qr ? { ...qr, answers: JSON.parse(qr.answers || '[]'), correct: correctAnswers(l.id) } : null,
+    } : null,
+    homework: l.homework_task ? { task: l.homework_task, submission: hw || null } : null,
+    questions: db.prepare('SELECT id, text, answer, answered_at, created_at FROM questions WHERE user_id = ? AND lesson_id = ? ORDER BY id').all(uid, l.id),
   });
 });
 
@@ -342,6 +397,105 @@ app.post('/api/event', requireUser, express.json(), (req, res) => {
   const kind = String(req.body?.kind || '').slice(0, 40);
   if (['devtools', 'printscreen', 'capture_attempt'].includes(kind)) logEvent(req.user.id, kind, String(req.body?.detail || '').slice(0, 200));
   res.json({ ok: true });
+});
+
+/* ------------------------------------- материалдар, тест, тапсырма, сұрақ */
+const MAX_FILE = 200 * 1024 * 1024; // 200 МБ
+function safeName(n) { return String(n || 'file').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 150) || 'file'; }
+// Сұрау денесін (raw) файлға сақтау
+function saveUpload(req, res, dir, max, done) {
+  const orig = safeName(decodeURIComponent(String(req.headers['x-filename'] || 'file')));
+  const ext = (path.extname(orig).toLowerCase().match(/^\.[a-z0-9]{1,8}$/) || [''])[0];
+  const stored = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`;
+  const tmp = path.join(dir, stored + '.part');
+  const out = fs.createWriteStream(tmp);
+  let size = 0; let aborted = false;
+  req.on('data', (chunk) => {
+    size += chunk.length;
+    if (size > max && !aborted) {
+      aborted = true; out.destroy(); fs.rm(tmp, { force: true }, () => {});
+      res.status(413).json({ message: `Файл тым үлкен (${Math.round(max / 1048576)} МБ шегі).` });
+      req.destroy();
+    }
+  });
+  req.pipe(out);
+  req.on('aborted', () => { aborted = true; out.destroy(); fs.rm(tmp, { force: true }, () => {}); });
+  out.on('finish', () => {
+    if (aborted) return;
+    fs.renameSync(tmp, path.join(dir, stored));
+    done({ stored, name: orig, size });
+  });
+  out.on('error', () => { if (!res.headersSent) res.status(500).json({ message: 'Файлды сақтау мүмкін болмады.' }); });
+}
+function sendDownload(res, file, name) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+  res.sendFile(file, { dotfiles: 'deny' }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
+}
+function correctAnswers(lessonId) {
+  return db.prepare('SELECT correct FROM quiz_items WHERE lesson_id = ? ORDER BY pos').all(lessonId).map((r) => r.correct);
+}
+// Студент сабақты аша ала ма
+function lessonForUser(req, res) {
+  const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.id));
+  if (!l) { res.status(404).json({ message: 'Табылмады' }); return null; }
+  if (!moduleAccess(req.user).get(l.module_id)?.open) { res.status(403).json({ message: 'Модуль жабық' }); return null; }
+  return l;
+}
+
+// Материалды жүктеп алу
+app.get('/files/:id', (req, res) => {
+  const r = loadSession(req);
+  if (r.error) return res.status(401).end();
+  const f = db.prepare('SELECT f.*, l.module_id FROM lesson_files f JOIN lessons l ON l.id = f.lesson_id WHERE f.id = ?').get(Number(req.params.id));
+  if (!f) return res.status(404).end();
+  if (!moduleAccess(r.user).get(f.module_id)?.open) return res.status(403).end();
+  sendDownload(res, path.join(FILES_DIR, path.basename(f.stored)), f.name);
+});
+
+// Сұрақ қою
+app.post('/api/lessons/:id/questions', requireUser, express.json(), (req, res) => {
+  const l = lessonForUser(req, res); if (!l) return;
+  const text = String(req.body?.text || '').trim().slice(0, 4000);
+  if (!text) return res.status(400).json({ message: 'Сұрақты жазыңыз.' });
+  db.prepare('INSERT INTO questions (lesson_id, user_id, text) VALUES (?, ?, ?)').run(l.id, req.user.id, text);
+  res.json({ ok: true });
+});
+
+// Тест тапсыру
+app.post('/api/lessons/:id/quiz', requireUser, express.json(), (req, res) => {
+  const l = lessonForUser(req, res); if (!l) return;
+  const correct = correctAnswers(l.id);
+  if (!correct.length) return res.status(400).json({ message: 'Бұл сабақта тест жоқ.' });
+  const answers = (Array.isArray(req.body?.answers) ? req.body.answers : []).slice(0, correct.length).map((x) => (Number.isInteger(x) ? x : -1));
+  const score = correct.filter((c, i) => answers[i] === c).length;
+  db.prepare(`INSERT INTO quiz_results (user_id, lesson_id, score, total, answers) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, lesson_id) DO UPDATE SET score = excluded.score, total = excluded.total, answers = excluded.answers,
+    attempts = attempts + 1, at = datetime('now')`).run(req.user.id, l.id, score, correct.length, JSON.stringify(answers));
+  res.json({ score, total: correct.length, correct, answers });
+});
+
+// Үй тапсырмасы: мәтін
+app.post('/api/lessons/:id/homework', requireUser, express.json(), (req, res) => {
+  const l = lessonForUser(req, res); if (!l) return;
+  if (!l.homework_task) return res.status(400).json({ message: 'Бұл сабақта тапсырма жоқ.' });
+  const text = String(req.body?.text || '').slice(0, 20000);
+  db.prepare(`INSERT INTO homework (lesson_id, user_id, text) VALUES (?, ?, ?)
+    ON CONFLICT(lesson_id, user_id) DO UPDATE SET text = excluded.text, status = 'sent', created_at = datetime('now')`).run(l.id, req.user.id, text);
+  res.json({ ok: true });
+});
+// Үй тапсырмасы: файл (50 МБ дейін)
+app.put('/api/lessons/:id/homework/file', requireUser, (req, res) => {
+  const l = lessonForUser(req, res); if (!l) return;
+  if (!l.homework_task) return res.status(400).json({ message: 'Бұл сабақта тапсырма жоқ.' });
+  saveUpload(req, res, HW_DIR, 50 * 1024 * 1024, (f) => {
+    const old = db.prepare('SELECT file_stored FROM homework WHERE lesson_id = ? AND user_id = ?').get(l.id, req.user.id);
+    if (old?.file_stored) fs.rm(path.join(HW_DIR, path.basename(old.file_stored)), { force: true }, () => {});
+    db.prepare(`INSERT INTO homework (lesson_id, user_id, file_stored, file_name, file_size) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(lesson_id, user_id) DO UPDATE SET file_stored = excluded.file_stored, file_name = excluded.file_name,
+      file_size = excluded.file_size, status = 'sent', created_at = datetime('now')`).run(l.id, req.user.id, f.stored, f.name, f.size);
+    res.json({ ok: true });
+  });
 });
 
 // Видео ағыны — тек жүйеге кірген қолданушыға, сілтеме басқа браузерде ашылмайды
@@ -458,6 +612,9 @@ adminRouter.get('/lessons', (req, res) => {
         id: l.id, code: l.code, title: l.title, description: l.description,
         video_type: l.video_type, video_name: l.video_name, video_size: l.video_size,
         embed_url: l.video_type === 'embed' ? l.video_ref : '',
+        homework_task: l.homework_task || '',
+        quiz_text: quizToText(l.id),
+        files: db.prepare('SELECT id, name, size FROM lesson_files WHERE lesson_id = ? ORDER BY id').all(l.id),
       })),
     })),
   });
@@ -493,6 +650,7 @@ adminRouter.patch('/lessons/:id', express.json(), (req, res) => {
   if ('title' in b) db.prepare('UPDATE lessons SET title = ? WHERE id = ?').run(String(b.title).trim(), id);
   if ('code' in b) db.prepare('UPDATE lessons SET code = ? WHERE id = ?').run(String(b.code).trim(), id);
   if ('description' in b) db.prepare('UPDATE lessons SET description = ? WHERE id = ?').run(String(b.description), id);
+  if ('homework_task' in b) db.prepare('UPDATE lessons SET homework_task = ? WHERE id = ?').run(String(b.homework_task).slice(0, 20000), id);
   if ('embed_url' in b) {
     const url = toEmbedUrl(String(b.embed_url || '').trim());
     if (url === false) return res.status(400).json({ message: 'Сілтеме https:// деп басталуы керек.' });
@@ -562,6 +720,126 @@ adminRouter.delete('/lessons/:id/video', (req, res) => {
   removeVideoFile(l);
   db.prepare("UPDATE lessons SET video_type = 'none', video_ref = NULL, video_name = NULL, video_size = NULL WHERE id = ?").run(Number(req.params.id));
   res.json({ ok: true });
+});
+
+// Материалдар
+adminRouter.put('/lessons/:id/files', (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT 1 FROM lessons WHERE id = ?').get(id)) return res.status(404).json({ message: 'Табылмады' });
+  saveUpload(req, res, FILES_DIR, MAX_FILE, (f) => {
+    db.prepare('INSERT INTO lesson_files (lesson_id, name, stored, size) VALUES (?, ?, ?, ?)').run(id, f.name, f.stored, f.size);
+    res.json({ ok: true });
+  });
+});
+adminRouter.delete('/files/:id', (req, res) => {
+  const f = db.prepare('SELECT * FROM lesson_files WHERE id = ?').get(Number(req.params.id));
+  if (f) {
+    fs.rm(path.join(FILES_DIR, path.basename(f.stored)), { force: true }, () => {});
+    db.prepare('DELETE FROM lesson_files WHERE id = ?').run(f.id);
+  }
+  res.json({ ok: true });
+});
+
+// Тест: мәтін түрінде сақталады («+» дұрыс жауап, «-» қате жауап, сұрақтар арасы бос жол)
+function parseQuiz(src) {
+  const items = [];
+  for (const block of String(src || '').replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lines = block.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    const q = lines[0];
+    const opts = []; let correct = -1;
+    for (const ln of lines.slice(1)) {
+      const m = ln.match(/^([+\-*])\s*(.+)$/);
+      if (!m) continue;
+      if (m[1] !== '-' && correct === -1) correct = opts.length;
+      opts.push(m[2]);
+    }
+    if (opts.length < 2) throw new Error(`«${q.slice(0, 60)}» сұрағында кемінде 2 жауап болуы керек (әр жауап «+» немесе «-» белгісімен басталады).`);
+    if (correct === -1) throw new Error(`«${q.slice(0, 60)}» сұрағында дұрыс жауап «+» белгісімен белгіленбеген.`);
+    items.push({ text: q, options: opts, correct });
+  }
+  return items;
+}
+function quizToText(lessonId) {
+  return db.prepare('SELECT * FROM quiz_items WHERE lesson_id = ? ORDER BY pos').all(lessonId)
+    .map((q) => [q.text, ...JSON.parse(q.options).map((o, i) => (i === q.correct ? '+ ' : '- ') + o)].join('\n')).join('\n\n');
+}
+adminRouter.put('/lessons/:id/quiz', express.json(), (req, res) => {
+  const id = Number(req.params.id);
+  let items;
+  try { items = parseQuiz(req.body?.text); } catch (e) { return res.status(400).json({ message: e.message }); }
+  db.prepare('DELETE FROM quiz_items WHERE lesson_id = ?').run(id);
+  const ins = db.prepare('INSERT INTO quiz_items (lesson_id, pos, text, options, correct) VALUES (?, ?, ?, ?, ?)');
+  items.forEach((q, i) => ins.run(id, i + 1, q.text, JSON.stringify(q.options), q.correct));
+  db.prepare('DELETE FROM quiz_results WHERE lesson_id = ?').run(id);
+  res.json({ ok: true, count: items.length });
+});
+
+// Сұрақтар, тапсырмалар, тест нәтижелері
+const WHO = 'u.name AS name, u.login AS login, l.code AS code, l.title AS lesson_title';
+adminRouter.get('/inbox', (req, res) => {
+  res.json({
+    questions: db.prepare(`SELECT q.*, ${WHO} FROM questions q JOIN users u ON u.id = q.user_id JOIN lessons l ON l.id = q.lesson_id
+      ORDER BY (q.answer IS NOT NULL), q.id DESC LIMIT 500`).all(),
+    homework: db.prepare(`SELECT h.id, h.lesson_id, h.text, h.file_name, h.file_size, h.status, h.feedback, h.created_at, h.reviewed_at, ${WHO}
+      FROM homework h JOIN users u ON u.id = h.user_id JOIN lessons l ON l.id = h.lesson_id
+      ORDER BY (h.status != 'sent'), h.created_at DESC LIMIT 500`).all(),
+    quiz: db.prepare(`SELECT r.score, r.total, r.attempts, r.at, ${WHO} FROM quiz_results r JOIN users u ON u.id = r.user_id
+      JOIN lessons l ON l.id = r.lesson_id ORDER BY r.at DESC LIMIT 500`).all(),
+  });
+});
+adminRouter.post('/questions/:id/answer', express.json(), (req, res) => {
+  const a = String(req.body?.answer || '').trim().slice(0, 8000);
+  db.prepare("UPDATE questions SET answer = ?, answered_at = CASE WHEN ? = '' THEN NULL ELSE datetime('now') END WHERE id = ?")
+    .run(a || null, a, Number(req.params.id));
+  res.json({ ok: true });
+});
+adminRouter.delete('/questions/:id', (req, res) => {
+  db.prepare('DELETE FROM questions WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+adminRouter.patch('/homework/:id', express.json(), (req, res) => {
+  const status = ['accepted', 'revise', 'sent'].includes(req.body?.status) ? req.body.status : 'sent';
+  db.prepare("UPDATE homework SET status = ?, feedback = ?, reviewed_at = datetime('now') WHERE id = ?")
+    .run(status, String(req.body?.feedback || '').slice(0, 8000), Number(req.params.id));
+  res.json({ ok: true });
+});
+adminRouter.get('/homework/:id/file', (req, res) => {
+  const h = db.prepare('SELECT * FROM homework WHERE id = ?').get(Number(req.params.id));
+  if (!h?.file_stored) return res.status(404).end();
+  sendDownload(res, path.join(HW_DIR, path.basename(h.file_stored)), h.file_name || 'file');
+});
+
+// Сайтты GitHub-тағы соңғы нұсқаға жаңарту (студенттер мен видеолар сақталады)
+let updating = false;
+adminRouter.post('/update', async (req, res) => {
+  if (updating) return res.status(409).json({ message: 'Жаңарту жүріп жатыр.' });
+  updating = true;
+  const work = fs.mkdtempSync(path.join(DATA_DIR, 'upd-'));
+  try {
+    const r = await fetch(REPO_TARBALL);
+    if (!r.ok) throw new Error('GitHub жауап бермеді (' + r.status + ')');
+    fs.writeFileSync(path.join(work, 'src.tgz'), Buffer.from(await r.arrayBuffer()));
+    execFileSync('tar', ['-xzf', 'src.tgz'], { cwd: work });
+    const src = path.join(work, 'motoria-course-main');
+    if (!fs.existsSync(path.join(src, 'server.js'))) throw new Error('Жүктелген архив дұрыс емес');
+    const oldPkg = fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8');
+    for (const name of fs.readdirSync(src)) {
+      if (['node_modules', 'data', '.git'].includes(name)) continue;
+      fs.cpSync(path.join(src, name), path.join(__dirname, name), { recursive: true, force: true });
+    }
+    if (fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8') !== oldPkg) {
+      execFileSync('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: __dirname, stdio: 'ignore', env: { ...process.env, HOME: DATA_DIR } });
+    }
+    res.json({ ok: true });
+    // Сервис өзі қайта іске қосылады (systemd Restart=always)
+    setTimeout(() => process.exit(0), 700);
+  } catch (e) {
+    updating = false;
+    res.status(500).json({ message: 'Жаңарту сәтсіз: ' + e.message });
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
 });
 
 adminRouter.get('/settings', (req, res) => res.json({ sequential: getSetting('sequential', '0') === '1' }));

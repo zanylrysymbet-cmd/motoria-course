@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmtDate = (s) => (s ? s.replace('T', ' ').slice(0, 16) : '—');
-  const fmtSize = (n) => (n > 1e9 ? (n / 1e9).toFixed(2) + ' ГБ' : (n / 1e6).toFixed(1) + ' МБ');
+  const fmtSize = (n) => (n > 1e9 ? (n / 1e9).toFixed(2) + ' ГБ' : n > 1e6 ? (n / 1e6).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1e3)) + ' КБ');
   let users = [];
   let allModules = [];
   let totalLessons = 0;
@@ -31,9 +31,10 @@
   $('tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    ['students', 'lessons', 'events', 'settings'].forEach((t) => $('t-' + t).classList.toggle('hidden', t !== b.dataset.t));
+    ['students', 'lessons', 'inbox', 'events', 'settings'].forEach((t) => $('t-' + t).classList.toggle('hidden', t !== b.dataset.t));
     if (b.dataset.t === 'lessons') loadLessons();
     if (b.dataset.t === 'events') loadEvents();
+    if (b.dataset.t === 'inbox') loadInbox();
     if (b.dataset.t === 'students') loadUsers();
     if (b.dataset.t === 'settings') loadSettings();
   };
@@ -163,6 +164,10 @@
   /* ------------------------------------------------------ lessons */
   async function loadLessons() {
     const { modules } = await api('/api/admin/lessons');
+    // Қайта салғанда ашық тұрған бөлімдер мен айналдыру орны сақталады
+    const opened = [...$('mods').querySelectorAll('.les')].flatMap((les) =>
+      [...les.querySelectorAll('details')].map((d, i) => (d.open ? les.dataset.id + ':' + i : null)).filter(Boolean));
+    const y = window.scrollY;
     $('mods').innerHTML = modules.map((m) => `
       <div class="card mod">
         <div class="mod-h"><span class="tag">${esc(m.num)} МОДУЛЬ</span><input value="${esc(m.title)}" data-mod="${m.id}" title="Модуль атауын өзгерту">
@@ -170,6 +175,12 @@
         ${m.lessons.map(lessonHtml).join('')}
         <button class="btn btn-line btn-sm" data-add="${m.id}">+ Тақырып қосу</button>
       </div>`).join('');
+    opened.forEach((k) => {
+      const [id, i] = k.split(':');
+      const d = $('mods').querySelector(`.les[data-id="${id}"]`)?.querySelectorAll('details')[i];
+      if (d) d.open = true;
+    });
+    window.scrollTo(0, y);
   }
 
   function vstate(l) {
@@ -204,6 +215,26 @@
           </div>
         </div>
       </details>
+      <details style="margin-top:.4rem"><summary class="muted" style="cursor:pointer;font-size:.85rem">Материалдар, тест, үй тапсырмасы
+        ${l.files.length ? ' · 📎' + l.files.length : ''}${l.quiz_text ? ' · 📝' : ''}${l.homework_task ? ' · ✍️' : ''}</summary>
+        <div class="les-extra">
+          <div>
+            <b class="sm-h">📎 Материалдар (PDF, Word, сурет…)</b>
+            <ul class="flist">${l.files.map((f) => `<li>${esc(f.name)} <small class="muted">${fmtSize(f.size)}</small>
+              <button class="btn btn-line btn-sm" data-delfile="${f.id}" style="color:#9b1c33">Өшіру</button></li>`).join('') || '<li class="muted">Әзірге жоқ</li>'}</ul>
+            <label class="btn btn-line btn-sm">+ Файл қосу<input type="file" data-addfile hidden></label>
+            <div class="fprog muted small hidden"></div>
+          </div>
+          <div class="field"><label>✍️ Үй тапсырмасы (бос қалса, тапсырма болмайды)</label>
+            <textarea class="input" data-f="homework_task" placeholder="Мысалы: 4 айлық баланың позициясын суретке түсіріп, талдау жазыңыз.">${esc(l.homework_task)}</textarea>
+            <button class="btn btn-berry btn-sm" data-savehw>Тапсырманы сақтау</button>
+          </div>
+          <div class="field"><label>📝 Тест. Әр сұрақ — жаңа жолдан, астында жауаптар: дұрысы <b>+</b>, қатесі <b>-</b> белгісімен. Сұрақтар арасында бос жол.</label>
+            <textarea class="input mono" data-f="quiz" rows="7" placeholder="Бала басын неше айда ұстайды?&#10;+ 3 айда&#10;- 6 айда&#10;- 9 айда&#10;&#10;Келесі сұрақ…&#10;- қате&#10;+ дұрыс">${esc(l.quiz_text)}</textarea>
+            <button class="btn btn-berry btn-sm" data-savequiz>Тестті сақтау</button>
+          </div>
+        </div>
+      </details>
     </div>`;
   }
 
@@ -218,6 +249,7 @@
     if (t.dataset.mod) { await api('/api/admin/modules/' + t.dataset.mod, { method: 'PATCH', json: { title: t.value } }); toast('Модуль атауы сақталды'); return; }
     const les = t.closest('.les');
     if (!les) return;
+    if (t.type === 'file' && t.hasAttribute('data-addfile')) { if (t.files[0]) uploadMaterial(les, t.files[0]); return; }
     if (t.type === 'file') { if (t.files[0]) upload(les, t.files[0]); return; }
     if (t.dataset.f === 'code' || t.dataset.f === 'title') {
       await api('/api/admin/lessons/' + les.dataset.id, { method: 'PATCH', json: { [t.dataset.f]: t.value } });
@@ -243,6 +275,20 @@
           },
         });
         toast('Сақталды');
+        return loadLessons();
+      }
+      if (e.target.closest('[data-savehw]')) {
+        await api('/api/admin/lessons/' + id, { method: 'PATCH', json: { homework_task: les.querySelector('[data-f=homework_task]').value } });
+        toast('Тапсырма сақталды'); return loadLessons();
+      }
+      if (e.target.closest('[data-savequiz]')) {
+        const d = await api(`/api/admin/lessons/${id}/quiz`, { method: 'PUT', json: { text: les.querySelector('[data-f=quiz]').value } });
+        toast(d.count ? `Тест сақталды: ${d.count} сұрақ` : 'Тест өшірілді'); return loadLessons();
+      }
+      const df = e.target.closest('[data-delfile]');
+      if (df) {
+        if (!confirm('Бұл файлды өшіру керек пе?')) return;
+        await api('/api/admin/files/' + df.dataset.delfile, { method: 'DELETE' });
         return loadLessons();
       }
       if (e.target.closest('[data-delvid]')) {
@@ -288,8 +334,68 @@
     xhr.onerror = () => { alert('Байланыс үзілді. Қайталап көріңіз.'); loadLessons(); };
     xhr.send(file);
   }
+  function uploadMaterial(les, file) {
+    const p = les.querySelector('.fprog');
+    p.classList.remove('hidden');
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `/api/admin/lessons/${les.dataset.id}/files`);
+    xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) p.textContent = `Жүктелуде: ${file.name} — ${Math.round((e.loaded / e.total) * 100)}%`; };
+    xhr.onload = () => {
+      if (xhr.status === 200) toast('Файл қосылды ✓');
+      else alert('Жүктеу сәтсіз: ' + (JSON.parse(xhr.responseText || '{}').message || xhr.status));
+      loadLessons();
+    };
+    xhr.onerror = () => { alert('Байланыс үзілді. Қайталап көріңіз.'); loadLessons(); };
+    xhr.send(file);
+  }
+
   window.addEventListener('beforeunload', (e) => {
     if (document.querySelector('.prog:not(.hidden)')) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  /* -------------------------------------------- inbox: сұрақ, тапсырма, тест */
+  const HW = { sent: ['Тексерілмеген', 'warn'], accepted: ['Қабылданды', 'ok'], revise: ['Қайта жасау', 'bad'] };
+  const who = (x) => `<b>${esc(x.name || x.login)}</b> <small class="muted">${esc(x.login)}</small> · <span class="muted">${esc(x.code)} ${esc(x.lesson_title)}</span>`;
+  const nl = (t) => esc(t).replace(/\n/g, '<br>');
+  async function loadInbox() {
+    const d = await api('/api/admin/inbox');
+    const openQ = d.questions.filter((q) => !q.answer).length;
+    const openH = d.homework.filter((h) => h.status === 'sent').length;
+    $('inboxBadge').textContent = openQ + openH ? ` (${openQ + openH})` : '';
+    $('ibQ').innerHTML = `<h2>Сұрақтар ${openQ ? `<span class="pill warn">${openQ} жауапсыз</span>` : ''}</h2>` + (d.questions.map((q) => `
+      <div class="card ib" data-q="${q.id}"><div>${who(q)} <small class="muted">${fmtDate(q.created_at)}</small></div>
+        <p class="ibq">${nl(q.text)}</p>
+        <textarea class="input" rows="2" placeholder="Жауабыңыз…">${esc(q.answer || '')}</textarea>
+        <div class="acts"><button class="btn btn-berry btn-sm" data-ans>${q.answer ? 'Жауапты өзгерту' : 'Жауап беру'}</button>
+        <button class="btn btn-line btn-sm" data-delq style="color:#9b1c33">Өшіру</button></div></div>`).join('') || '<p class="muted">Сұрақ жоқ</p>');
+    $('ibH').innerHTML = `<h2>Үй тапсырмалары ${openH ? `<span class="pill warn">${openH} тексерілмеген</span>` : ''}</h2>` + (d.homework.map((h) => `
+      <div class="card ib" data-h="${h.id}"><div>${who(h)} <span class="pill ${HW[h.status][1]}">${HW[h.status][0]}</span> <small class="muted">${fmtDate(h.created_at)}</small></div>
+        ${h.text ? `<p class="ibq">${nl(h.text)}</p>` : ''}
+        ${h.file_name ? `<p><a href="/api/admin/homework/${h.id}/file">📎 ${esc(h.file_name)}</a> <small class="muted">${fmtSize(h.file_size || 0)}</small></p>` : ''}
+        <textarea class="input" rows="2" placeholder="Пікіріңіз (студентке көрінеді)…">${esc(h.feedback || '')}</textarea>
+        <div class="acts"><button class="btn btn-berry btn-sm" data-hw="accepted">Қабылдау ✓</button>
+        <button class="btn btn-line btn-sm" data-hw="revise">Қайта жасауға жіберу</button></div></div>`).join('') || '<p class="muted">Тапсырма жоқ</p>');
+    $('ibT').innerHTML = '<h2>Тест нәтижелері</h2>' + (d.quiz.length ? `<div class="card tbl-wrap"><table>
+      <thead><tr><th>Студент / сабақ</th><th>Нәтиже</th><th>Әрекет саны</th><th>Уақыт</th></tr></thead>
+      <tbody>${d.quiz.map((r) => `<tr><td>${who(r)}</td><td><b>${r.score} / ${r.total}</b></td><td>${r.attempts}</td><td>${fmtDate(r.at)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Әзірге нәтиже жоқ</p>');
+  }
+  $('t-inbox').addEventListener('click', async (e) => {
+    const card = e.target.closest('.ib'); if (!card) return;
+    try {
+      if (e.target.closest('[data-ans]')) {
+        await api(`/api/admin/questions/${card.dataset.q}/answer`, { method: 'POST', json: { answer: card.querySelector('textarea').value } });
+        toast('Жауап жіберілді');
+      } else if (e.target.closest('[data-delq]')) {
+        if (!confirm('Сұрақты өшіру керек пе?')) return;
+        await api('/api/admin/questions/' + card.dataset.q, { method: 'DELETE' });
+      } else if (e.target.closest('[data-hw]')) {
+        await api('/api/admin/homework/' + card.dataset.h, { method: 'PATCH', json: { status: e.target.closest('[data-hw]').dataset.hw, feedback: card.querySelector('textarea').value } });
+        toast('Сақталды');
+      } else return;
+      loadInbox();
+    } catch (ex) { if (ex.message !== 'auth') alert(ex.message); }
   });
 
   /* ------------------------------------------------------- events */
@@ -306,6 +412,20 @@
   }
 
   /* ----------------------------------------------------- settings */
+  $('updBtn').onclick = async () => {
+    if (!confirm('Сайтты жаңарту керек пе? 10–20 секундқа тоқтайды.')) return;
+    const b = $('updBtn'); b.disabled = true; $('updMsg').textContent = ' Жаңартылуда…';
+    try {
+      await api('/api/admin/update', { method: 'POST' });
+      $('updMsg').textContent = ' Сайт қайта қосылуда…';
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        try { const r = await fetch('/api/program'); if (r.ok) { location.reload(); return; } } catch (_) { /* әлі қосылмады */ }
+      }
+      $('updMsg').textContent = ' Бетті жаңартыңыз.';
+    } catch (ex) { $('updMsg').textContent = ' ' + ex.message; b.disabled = false; }
+  };
+
   async function loadSettings() {
     const d = await api('/api/admin/settings');
     $('seq').checked = d.sequential;
@@ -324,5 +444,5 @@
     } catch (ex) { m.className = 'alert alert-err'; m.textContent = ex.message; }
   };
 
-  api('/api/me').then((d) => { if (d.user.role !== 'admin') location.replace('/kabinet'); else loadUsers(); });
+  api('/api/me').then((d) => { if (d.user.role !== 'admin') location.replace('/kabinet'); else { loadUsers(); loadInbox(); } });
 })();

@@ -99,6 +99,97 @@
     $('modGrid').querySelectorAll('button.mod-card').forEach((c) => (c.onclick = () => c.dataset.first && go(c.dataset.first)));
   }
 
+
+  /* ---------------- материалдар, тест, үй тапсырмасы, сұрақтар */
+  const fmtSize = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1e3)) + ' КБ');
+  const fmtDt = (x) => (x ? x.replace('T', ' ').slice(0, 16) : '');
+  const HW_ST = { sent: ['Тексерілуде', 'warn'], accepted: ['Қабылданды ✓', 'ok'], revise: ['Қайта жасау керек', 'bad'] };
+  const nl = (t) => esc(t).replace(/\n/g, '<br>');
+
+  function renderExtras(d) {
+    const box = $('lExtras');
+    const parts = [];
+    if (d.materials?.length) {
+      parts.push(`<div class="xcard"><h3>📎 Сабақ материалдары</h3><ul class="files">${d.materials.map((f) =>
+        `<li><a href="/files/${f.id}" download>${esc(f.name)}</a> <small>${fmtSize(f.size)}</small></li>`).join('')}</ul></div>`);
+    }
+    if (d.quiz) parts.push(quizHtml(d.quiz));
+    if (d.homework) parts.push(hwHtml(d.homework));
+    parts.push(`<div class="xcard" id="qaBox"><h3>💬 Ақеркеге сұрақ қою</h3>
+      ${d.questions.map((q) => `<div class="qa"><p class="q">${nl(q.text)}<small>${fmtDt(q.created_at)}</small></p>
+        ${q.answer ? `<p class="a"><b>Ақерке:</b> ${nl(q.answer)}</p>` : '<p class="muted small">Жауап күтілуде…</p>'}</div>`).join('')}
+      <textarea class="input" id="qText" rows="3" placeholder="Сабақ бойынша сұрағыңызды жазыңыз…"></textarea>
+      <button class="btn btn-berry btn-sm" id="qSend">Сұрақ жіберу</button></div>`);
+    box.innerHTML = parts.join('');
+    const lid = d.lesson.id;
+
+    $('qSend').onclick = async () => {
+      const text = $('qText').value.trim(); if (!text) return;
+      await post(`/api/lessons/${lid}/questions`, { text });
+      openLesson(lid);
+    };
+    const qf = $('quizForm');
+    if (qf) qf.onsubmit = async (e) => {
+      e.preventDefault();
+      const answers = d.quiz.items.map((_, i) => { const c = qf.querySelector(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
+      if (answers.includes(-1) && !confirm('Барлық сұраққа жауап бермедіңіз. Сонда да жіберейін бе?')) return;
+      const r = await post(`/api/lessons/${lid}/quiz`, { answers });
+      d.quiz.result = r;
+      renderExtras(d);
+    };
+    const again = $('quizAgain');
+    if (again) again.onclick = () => { d.quiz.result = null; renderExtras(d); };
+    const hs = $('hwSend');
+    if (hs) hs.onclick = async () => {
+      hs.disabled = true; hs.textContent = 'Жіберілуде…';
+      try {
+        await post(`/api/lessons/${lid}/homework`, { text: $('hwText').value });
+        const f = $('hwFile').files[0];
+        if (f) {
+          const r = await fetch(`/api/lessons/${lid}/homework/file`, { method: 'PUT', headers: { 'X-Filename': encodeURIComponent(f.name), 'Content-Type': 'application/octet-stream' }, body: f });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'Файл жіберілмеді');
+        }
+        openLesson(lid);
+      } catch (ex) { alert(ex.message); hs.disabled = false; hs.textContent = 'Тапсырманы жіберу'; }
+    };
+  }
+
+  function quizHtml(qz) {
+    const r = qz.result;
+    if (r) {
+      return `<div class="xcard quiz"><h3>📝 Тест</h3>
+        <p class="score">Нәтиже: <b>${r.score} / ${r.total}</b></p>
+        ${qz.items.map((q, i) => `<div class="qz"><p><b>${i + 1}.</b> ${esc(q.text)}</p><ul>${q.options.map((o, j) =>
+          `<li class="${j === r.correct[i] ? 'right' : j === r.answers[i] ? 'wrong' : ''}">${esc(o)}</li>`).join('')}</ul></div>`).join('')}
+        <button class="btn btn-line btn-sm" id="quizAgain" type="button">Қайта тапсыру</button></div>`;
+    }
+    return `<form class="xcard quiz" id="quizForm"><h3>📝 Тест</h3>
+      ${qz.items.map((q, i) => `<div class="qz"><p><b>${i + 1}.</b> ${esc(q.text)}</p>${q.options.map((o, j) =>
+        `<label><input type="radio" name="q${i}" value="${j}"> ${esc(o)}</label>`).join('')}</div>`).join('')}
+      <button class="btn btn-berry btn-sm">Тексеру</button></form>`;
+  }
+
+  function hwHtml(hw) {
+    const s = hw.submission;
+    const st = s ? HW_ST[s.status] || HW_ST.sent : null;
+    return `<div class="xcard"><h3>✍️ Үй тапсырмасы</h3><div class="task">${nl(hw.task)}</div>
+      ${s ? `<p>Сіздің жауабыңыз: <span class="pill ${st[1]}">${st[0]}</span> <small class="muted">${fmtDt(s.created_at)}</small></p>
+        ${s.file_name ? `<p class="small">Файл: ${esc(s.file_name)}</p>` : ''}
+        ${s.feedback ? `<p class="a"><b>Ақеркенің пікірі:</b> ${nl(s.feedback)}</p>` : ''}` : ''}
+      ${!s || s.status !== 'accepted' ? `
+      <textarea class="input" id="hwText" rows="4" placeholder="Жауабыңызды осында жазыңыз…">${esc(s?.text || '')}</textarea>
+      <label class="small">Файл тіркеу (міндетті емес, 50 МБ дейін): <input type="file" id="hwFile"></label>
+      <button class="btn btn-berry btn-sm" id="hwSend">${s ? 'Қайта жіберу' : 'Тапсырманы жіберу'}</button>` : ''}
+    </div>`;
+  }
+
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(d.message || 'Қате'); throw new Error(d.message || 'Қате'); }
+    return d;
+  }
+
   function go(id) { location.hash = '#/sabaq/' + id; }
 
   function route() {
@@ -134,6 +225,7 @@
     $('lModule').textContent = `${d.module.num} МОДУЛЬ · ${d.module.title}`;
     $('lTitle').textContent = `${d.lesson.code}  ${d.lesson.title}`;
     $('lDesc').textContent = d.lesson.description || '';
+    renderExtras(d);
     $('shield').classList.add('hidden');
 
     const inner = $('playerInner');
@@ -165,11 +257,11 @@
     }
     Protect.watermark($('wmLayer'));
 
-    const idx = flat.findIndex((l) => l.id === id);
+    const idx = openFlat.findIndex((l) => l.id === id);
     $('prevBtn').disabled = idx <= 0;
-    $('nextBtn').disabled = idx >= flat.length - 1;
-    $('prevBtn').onclick = () => idx > 0 && go(flat[idx - 1].id);
-    $('nextBtn').onclick = () => idx < flat.length - 1 && go(flat[idx + 1].id);
+    $('nextBtn').disabled = idx >= openFlat.length - 1;
+    $('prevBtn').onclick = () => idx > 0 && go(openFlat[idx - 1].id);
+    $('nextBtn').onclick = () => idx < openFlat.length - 1 && go(openFlat[idx + 1].id);
     setDoneBtn(d.lesson.done);
     $('doneBtn').onclick = () => markDone(!current.done);
     renderTree($('search').value);

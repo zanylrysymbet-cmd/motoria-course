@@ -17,6 +17,17 @@
   .pick { display: grid; gap: .5rem; padding: .6rem .2rem; }
   .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .35rem .9rem; padding-left: 1.4rem; font-size: .88rem; }
   .pick button { justify-self: start; }
+  .les-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: .6rem; }
+  .les-extra textarea { width: 100%; min-height: 6rem; }
+  .les-extra .btn { justify-self: start; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
+  .sm-h { display: block; font-size: .85rem; margin-bottom: .4rem; }
+  .flist { list-style: none; padding: 0; margin: 0 0 .5rem; display: grid; gap: .3rem; font-size: .88rem; }
+  .flist li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .small { font-size: .8rem; }
+  .ib { display: grid; gap: .5rem; margin-bottom: .7rem; }
+  .ib textarea { width: 100%; }
+  .ibq { margin: 0; background: var(--rose-50); border-radius: 10px; padding: .55rem .7rem; }
   .tabs { display: flex; gap: .3rem; background: var(--rose-100); padding: .25rem; border-radius: 12px; }
   .tabs button { border: 0; background: none; padding: .5rem .9rem; border-radius: 9px; font-weight: 600; color: var(--muted); font-size: .9rem; }
   .tabs button.on { background: #fff; color: var(--berry); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -69,6 +80,7 @@
   <div class="tabs" id="tabs">
     <button data-t="students" class="on">Студенттер</button>
     <button data-t="lessons">Сабақтар және видео</button>
+    <button data-t="inbox">Сұрақтар мен тапсырмалар<span id="inboxBadge"></span></button>
     <button data-t="events">Бұзушылықтар</button>
     <button data-t="settings">Баптаулар</button>
   </div>
@@ -113,6 +125,15 @@
     <div id="mods"></div>
   </section>
 
+  <!-- Сұрақтар, тапсырмалар, тесттер -->
+  <section id="t-inbox" class="hidden">
+    <h1>Сұрақтар мен тапсырмалар</h1>
+    <p class="muted">Студенттердің сабақ астынан қойған сұрақтары, жіберген үй тапсырмалары және тест нәтижелері.</p>
+    <div id="ibQ"></div>
+    <div id="ibH" style="margin-top:1.5rem"></div>
+    <div id="ibT" style="margin-top:1.5rem"></div>
+  </section>
+
   <!-- Оқиғалар -->
   <section id="t-events" class="hidden">
     <h1>Бұзушылықтар журналы</h1>
@@ -126,6 +147,13 @@
   <!-- Баптаулар -->
   <section id="t-settings" class="hidden">
     <h1>Баптаулар</h1>
+    <div class="card" style="max-width:760px">
+      <b>Сайтты жаңарту</b>
+      <p class="muted" style="font-size:.9rem">Сайтқа өзгеріс енгізілгенде (жаңа мүмкіндік, мәтін, дизайн) осы батырманы басыңыз.
+        Студенттер, видеолар, тапсырмалар — бәрі сақталады. Сайт 10–20 секундқа тоқтап, қайта қосылады.</p>
+      <button class="btn btn-berry btn-sm" id="updBtn" type="button">Сайтты жаңарту</button>
+      <span class="muted small" id="updMsg"></span>
+    </div>
     <div class="card" style="max-width:760px">
       <b>Модульдерді кезекпен ашу</b>
       <label style="display:flex;gap:.6rem;align-items:flex-start;margin-top:.8rem;cursor:pointer">

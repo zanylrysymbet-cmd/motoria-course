@@ -126,3 +126,27 @@ body.capture-guard .player-inner { visibility: hidden; }
 .tm.locked .mt small { display: block; font-size: .72rem; color: var(--muted); font-weight: 400; }
 .mod-card.locked { opacity: .55; cursor: not-allowed; }
 .mod-card.locked small { color: var(--muted); }
+
+/* Сабақтан кейінгі бөлімдер */
+#lExtras { display: grid; gap: 1rem; margin-top: 1.2rem; }
+.xcard { background: #fff; border: 1px solid var(--line, #eadde3); border-radius: 16px; padding: 1.1rem 1.2rem; display: grid; gap: .7rem; }
+.xcard h3 { margin: 0; font-size: 1.05rem; color: var(--plum-800, #3b1530); }
+.xcard textarea { width: 100%; resize: vertical; font: inherit; }
+.xcard .btn { justify-self: start; }
+.xcard .small, .xcard small { font-size: .8rem; }
+.files { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.files a { color: var(--berry, #9b1c5a); font-weight: 600; }
+.qa { border-left: 3px solid var(--rose-100, #f6e1ea); padding-left: .7rem; }
+.qa .q small { display: block; color: var(--muted, #8a7380); }
+.qa p { margin: .2rem 0; }
+.a { background: var(--rose-50, #fbf3f6); border-radius: 10px; padding: .55rem .7rem; margin: 0; }
+.task { background: var(--rose-50, #fbf3f6); border-radius: 10px; padding: .7rem .8rem; }
+.qz p { margin: .3rem 0; }
+.qz label { display: flex; gap: .5rem; align-items: flex-start; padding: .25rem 0; cursor: pointer; }
+.qz ul { list-style: none; margin: 0; padding: 0; }
+.qz li { padding: .25rem .5rem; border-radius: 8px; }
+.qz li.right { background: #e3f4e8; color: #1d6b3a; font-weight: 600; }
+.qz li.wrong { background: #fbe4e8; color: #9b1c33; text-decoration: line-through; }
+.score b { font-size: 1.2rem; color: var(--berry, #9b1c5a); }
+.pill { display: inline-block; font-size: .75rem; font-weight: 700; border-radius: 999px; padding: .15rem .55rem; }
+.pill.ok { background: #e3f4e8; color: #1d6b3a; } .pill.warn { background: #fff3d6; color: #8a5a00; } .pill.bad { background: #fbe4e8; color: #9b1c33; }
