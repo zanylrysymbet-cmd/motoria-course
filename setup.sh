@@ -19,6 +19,14 @@ export HOME="${HOME:-/root}"
 APT="apt-get -o DPkg::Lock::Timeout=900"
 # Сервер жаңа іске қосылғанда жүйелік жаңарту жүріп жатуы мүмкін — оны күтеміз
 echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/90motoria-lock
+# Алғашқы іске қосылғандағы unattended-upgrades аяқталғанша күтеміз (ең көбі 60 минут)
+for i in $(seq 1 360); do
+  pgrep -f unattended-upgr >/dev/null || break
+  [ $((i % 6)) -eq 1 ] && echo "Жүйелік жаңарту аяқталуын күтудеміз..."
+  sleep 10
+done
+APT="apt-get -o DPkg::Lock::Timeout=3600"
+echo 'DPkg::Lock::Timeout "3600";' > /etc/apt/apt.conf.d/90motoria-lock
 $APT update -y
 $APT install -y curl ca-certificates nginx rsync
 
