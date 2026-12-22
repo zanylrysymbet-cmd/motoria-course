@@ -27,6 +27,8 @@ for i in $(seq 1 360); do
 done
 APT="apt-get -o DPkg::Lock::Timeout=3600"
 echo 'DPkg::Lock::Timeout "3600";' > /etc/apt/apt.conf.d/90motoria-lock
+# Бұрын үзіліп қалған орнату болса, түзетеміз
+dpkg --configure -a || true
 $APT update -y
 $APT install -y curl ca-certificates nginx rsync
 
@@ -123,6 +125,7 @@ else
 fi
 
 sleep 2
+touch "$DATA_DIR/.installed"
 echo
 echo "=============================================="
 echo " Сайт дайын:      $URL"
