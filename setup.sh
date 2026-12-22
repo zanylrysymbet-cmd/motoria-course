@@ -15,14 +15,18 @@ if [ "$(id -u)" -ne 0 ]; then echo "root ретінде іске қосыңыз 
 
 echo ">>> 1/6 Пакеттер орнатылуда..."
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
-apt-get install -y curl ca-certificates nginx rsync
+export HOME="${HOME:-/root}"
+APT="apt-get -o DPkg::Lock::Timeout=900"
+# Сервер жаңа іске қосылғанда жүйелік жаңарту жүріп жатуы мүмкін — оны күтеміз
+echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/90motoria-lock
+$APT update -y
+$APT install -y curl ca-certificates nginx rsync
 
 echo ">>> 2/6 Node.js 22 орнатылуда..."
 NODE_MAJOR=$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)
 if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-  apt-get install -y nodejs
+  $APT install -y nodejs
 fi
 node -v
 
@@ -49,6 +53,7 @@ WorkingDirectory=$APP_DIR
 Environment=PORT=3000
 Environment=DATA_DIR=$DATA_DIR
 Environment=SECURE_COOKIES=$SECURE
+EnvironmentFile=-/etc/motoria.env
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
 Restart=always
 RestartSec=3
@@ -56,9 +61,16 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 EOF
+# Әкімші паролін алдын ала беру (cloud-init арқылы орнатқанда): ADMIN_PASSWORD=... bash setup.sh
+if [ -n "${ADMIN_PASSWORD:-}" ] && [ ! -f "$DATA_DIR/motoria.db" ]; then
+  umask 077
+  printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" > /etc/motoria.env
+fi
 systemctl daemon-reload
 systemctl enable motoria >/dev/null
 systemctl restart motoria
+sleep 4
+rm -f /etc/motoria.env
 
 echo ">>> 5/6 nginx бапталуда..."
 SERVER_NAME="${DOMAIN:-_}"
@@ -93,7 +105,7 @@ fi
 
 if [ -n "$DOMAIN" ]; then
   echo ">>> 6/6 HTTPS сертификаты алынуда ($DOMAIN)..."
-  apt-get install -y certbot python3-certbot-nginx
+  $APT install -y certbot python3-certbot-nginx
   certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
   URL="https://$DOMAIN"
 else
