@@ -955,6 +955,10 @@ app.get('/kabinet', (req, res) => {
   }
   res.sendFile(path.join(PUB, 'cabinet.html'));
 });
+// iOS кейде белгішені сайттың түбірінен іздейді
+for (const f of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']) {
+  app.get(f, (req, res) => res.sendFile(path.join(PUB, 'img', 'apple-touch-icon.png')));
+}
 app.get('/manifest.webmanifest', (req, res) => {
   res.type('application/manifest+json').json({
     name: 'MOTORIA KIDS', short_name: 'Motoria', display: 'standalone',
