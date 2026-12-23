@@ -162,3 +162,12 @@ body.capture-guard .player-inner { visibility: hidden; }
 .app-x{position:absolute;top:.6rem;right:.6rem}
 @media (min-width:700px){.app-modal{align-items:center}}
 @media (max-width:600px){.app-tip{flex-wrap:wrap}.app-tip div{flex:1 1 60%}.app-tip #appTipBtn{order:5;flex:1 1 100%}}
+
+/* Барлық видеоға ортақ брендтік белгі */
+.brand-badge{position:absolute;z-index:6;left:.7rem;top:.7rem;display:flex;align-items:center;gap:.5rem;padding:.35rem .7rem .35rem .35rem;border-radius:12px;background:rgba(18,7,17,.45);color:#fff;pointer-events:none;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.brand-badge img{width:34px;height:34px;border-radius:9px}
+.brand-badge span{display:flex;flex-direction:column;line-height:1.15}
+.brand-badge b{font-size:.78rem;letter-spacing:.08em}
+.brand-badge small{font-size:.72rem;opacity:.9}
+@media (max-width:600px){.brand-badge{padding:.25rem .5rem .25rem .25rem}.brand-badge img{width:26px;height:26px}.brand-badge b{font-size:.66rem}.brand-badge small{font-size:.62rem}}
+.player:fullscreen .brand-badge{left:1.2rem;top:1.2rem}
