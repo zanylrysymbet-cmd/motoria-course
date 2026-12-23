@@ -30,8 +30,17 @@ for i in $(seq 1 180); do
   [ $((i % 6)) -eq 1 ] && echo "Жүйелік жаңарту аяқталуын күтудеміз..."
   sleep 10
 done
-APT="apt-get -o DPkg::Lock::Timeout=3600"
 echo 'DPkg::Lock::Timeout "3600";' > /etc/apt/apt.conf.d/90motoria-lock
+# apt бос болмаса (фондағы жаңарту), сәтсіз болса 30 секундтан кейін қайталаймыз
+APT=apt_retry
+apt_retry() {
+  for n in $(seq 1 30); do
+    apt-get -o DPkg::Lock::Timeout=3600 "$@" && return 0
+    echo "apt бос емес, 30 секундтан кейін қайталанады ($n/30)..."; sleep 30
+    dpkg --configure -a || true
+  done
+  return 1
+}
 # Бұрын үзіліп қалған орнату болса, түзетеміз
 dpkg --configure -a || true
 $APT update -y
@@ -41,7 +50,7 @@ echo ">>> 2/6 Node.js 22 орнатылуда..."
 NODE_MAJOR=$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)
 if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
   for i in 1 2 3 4 5; do curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource.sh && break; sleep 15; done
-  bash /tmp/nodesource.sh
+  for n in $(seq 1 10); do bash /tmp/nodesource.sh && break; echo "Қайталанады..."; sleep 30; done
   $APT install -y nodejs
 fi
 node -v
