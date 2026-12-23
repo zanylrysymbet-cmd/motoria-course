@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Оқу кабинеті · MOTORIA KIDS</title>
 <link rel="icon" href="/img/logo.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Motoria">
+<meta name="theme-color" content="#fbf9fa">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
@@ -62,6 +68,12 @@
 
   <!-- Шолу -->
   <section id="overview" class="view">
+    <div class="app-tip hidden" id="appTip">
+      <span class="app-tip-ic"><img src="/img/apple-touch-icon.png" alt=""></span>
+      <div><b>Курсты телефон экранына қосыңыз</b><small>Қосымша сияқты бір басумен ашылады</small></div>
+      <button class="btn btn-berry btn-sm" id="appTipBtn">Қалай қосамын?</button>
+      <button class="icon-btn" id="appTipX" title="Жабу">✕</button>
+    </div>
     <div class="hero">
       <div class="hero-text">
         <span class="eyebrow">
@@ -95,6 +107,13 @@
       <div class="stage"><b>13–18 ай</b><span>Өздігінен жүру</span></div>
     </div>
 
+    <div class="app-modal hidden" id="appModal">
+      <div class="app-card">
+        <button class="icon-btn app-x" id="appModalX">✕</button>
+        <h3>Телефон экранына қосу</h3>
+        <div id="appHow"></div>
+      </div>
+    </div>
     <h2 class="h2" id="modulder">Модульдер</h2>
     <div class="mod-grid" id="modGrid"></div>
   </section>

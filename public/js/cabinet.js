@@ -304,6 +304,27 @@
   $('menuBtn').onclick = () => document.body.classList.toggle('menu-open');
   $('scrim').onclick = () => document.body.classList.remove('menu-open');
   document.querySelector('[data-view="overview"]').onclick = (e) => { e.preventDefault(); location.hash = ''; showOverview(); };
+  // Телефон экранына қосу (белгіше)
+  (function appTip() {
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (standalone || !mobile || localStorage.getItem('mk_apptip') === 'x') return;
+    $('appTip').classList.remove('hidden');
+    $('appTipX').onclick = () => { localStorage.setItem('mk_apptip', 'x'); $('appTip').classList.add('hidden'); };
+    $('appModalX').onclick = () => $('appModal').classList.add('hidden');
+    $('appTipBtn').onclick = async () => {
+      // Белгіше осы телефонды «басқа құрылғы» деп санамауы үшін — арнайы сілтеме
+      try { const r = await fetch('/api/app-code', { method: 'POST' }); const d = await r.json(); if (d.code) history.replaceState(null, '', '/kabinet?app=' + d.code); } catch (e) {}
+      const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel';
+      const safari = ios && !/CriOS|FxiOS|GSA|Instagram|FBAN|FBAV|WhatsApp/i.test(navigator.userAgent);
+      $('appHow').innerHTML = ios ? (safari
+        ? '<ol><li>Төмендегі (iPad-та жоғарыдағы) <b>Бөлісу ⬆︎</b> батырмасын басыңыз.</li><li>Тізімнен <b>«На экран «Домой»»</b> таңдаңыз (көрінбесе, төмен жылжытыңыз).</li><li><b>«Добавить»</b> басыңыз.</li></ol><p class="muted">Экранда MOTORIA белгішесі пайда болады. Курсқа енді сол арқылы кіріңіз.</p>'
+        : '<p>Бұл тек <b>Safari</b> браузерінде жасалады.</p><ol><li>Мына адресті көшіріңіз: <b>' + location.host + '/kiru</b></li><li><b>Safari</b>-ді ашып, сол адреске кіріңіз.</li><li>Сосын осы батырманы Safari-да қайта басыңыз.</li></ol>')
+        : '<ol><li>Chrome-да оң жақ жоғарыдағы <b>⋮</b> батырмасын басыңыз.</li><li><b>«Добавить на главный экран»</b> (немесе «Установить приложение») таңдаңыз.</li><li><b>«Добавить»</b> басыңыз.</li></ol>';
+      $('appModal').classList.remove('hidden');
+    };
+  })();
+
   $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.replace('/kiru'); };
   window.addEventListener('hashchange', route);
 

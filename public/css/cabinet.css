@@ -150,3 +150,15 @@ body.capture-guard .player-inner { visibility: hidden; }
 .score b { font-size: 1.2rem; color: var(--berry, #9b1c5a); }
 .pill { display: inline-block; font-size: .75rem; font-weight: 700; border-radius: 999px; padding: .15rem .55rem; }
 .pill.ok { background: #e3f4e8; color: #1d6b3a; } .pill.warn { background: #fff3d6; color: #8a5a00; } .pill.bad { background: #fbe4e8; color: #9b1c33; }
+
+/* Телефон экранына қосу */
+.app-tip{display:flex;align-items:center;gap:.8rem;background:#fff;border:1px solid var(--line,#eadde3);border-radius:16px;padding:.8rem 1rem;margin:0 0 1.4rem}
+.app-tip-ic img{width:44px;height:44px;border-radius:11px;display:block;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.app-tip div{flex:1;min-width:0}.app-tip b{display:block}.app-tip small{color:#8a7680}
+.app-modal{position:fixed;inset:0;background:rgba(40,20,30,.45);z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:1rem}
+.app-modal.hidden,.app-tip.hidden{display:none}
+.app-card{background:#fff;border-radius:20px;max-width:440px;width:100%;padding:1.4rem 1.4rem 1.2rem;position:relative}
+.app-card h3{margin:0 0 .8rem}.app-card ol{padding-left:1.2rem;margin:.4rem 0;line-height:1.7}
+.app-x{position:absolute;top:.6rem;right:.6rem}
+@media (min-width:700px){.app-modal{align-items:center}}
+@media (max-width:600px){.app-tip{flex-wrap:wrap}.app-tip div{flex:1 1 60%}.app-tip #appTipBtn{order:5;flex:1 1 100%}}

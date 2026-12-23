@@ -96,6 +96,7 @@ if (!db.prepare('PRAGMA table_info(modules)').all().some((c) => c.name === 'is_o
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS app_codes (code TEXT PRIMARY KEY, user_id INTEGER, device_id TEXT, created_at TEXT DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS user_modules (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
@@ -931,7 +932,40 @@ app.use('/api/admin', adminRouter);
 /* ------------------------------------------------------------ pages */
 const PUB = path.join(__dirname, 'public');
 app.get('/kiru', (req, res) => res.sendFile(path.join(PUB, 'login.html')));
-app.get('/kabinet', (req, res) => res.sendFile(path.join(PUB, 'cabinet.html')));
+// Телефон экранындағы қосымша (PWA) Safari-дан бөлек cookie сақтайды.
+// Сол телефонды «басқа құрылғы» деп санамау үшін, белгішеге құрылғы кодын береміз.
+app.post('/api/app-code', requireUser, (req, res) => {
+  let row = db.prepare('SELECT code FROM app_codes WHERE user_id = ? AND device_id = ?').get(req.user.id, req.deviceId);
+  if (!row) {
+    row = { code: crypto.randomBytes(12).toString('hex') };
+    db.prepare('INSERT INTO app_codes (code, user_id, device_id) VALUES (?, ?, ?)').run(row.code, req.user.id, req.deviceId);
+  }
+  res.json({ code: row.code });
+});
+app.get('/kabinet', (req, res) => {
+  const code = String(req.query.app || '');
+  if (code) {
+    const row = /^[a-f0-9]{24}$/.test(code) && db.prepare('SELECT * FROM app_codes WHERE code = ?').get(code);
+    const u = row && db.prepare('SELECT device_id FROM users WHERE id = ?').get(row.user_id);
+    // Код тек студент әлі сол телефонға байланған кезде ғана жұмыс істейді
+    if (row && u && u.device_id === row.device_id && req.deviceId !== row.device_id) {
+      setCookie(res, 'mk_did', row.device_id, 60 * 60 * 24 * 365 * 5);
+    }
+    return res.redirect('/kabinet');
+  }
+  res.sendFile(path.join(PUB, 'cabinet.html'));
+});
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json').json({
+    name: 'MOTORIA KIDS', short_name: 'Motoria', display: 'standalone',
+    background_color: '#fbf9fa', theme_color: '#fbf9fa', lang: 'kk',
+    icons: [
+      { src: '/img/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/img/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/img/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  });
+});
 app.get('/admin', (req, res) => res.sendFile(path.join(PUB, 'admin.html')));
 app.use(express.static(PUB, { extensions: ['html'], maxAge: '1h' }));
 
