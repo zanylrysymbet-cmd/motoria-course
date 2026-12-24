@@ -39,6 +39,9 @@
   .limg { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
   .limg img { width: 110px; height: 110px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
   .lsave { position: sticky; bottom: 0; background: var(--bg, #f9f4f6); padding: .8rem 0; display: flex; gap: .6rem; align-items: center; }
+  .mod-h input.mod-num { flex: 0 0 4.2rem; width: 4.2rem; text-align: center; font-family: inherit; font-size: .85rem; font-weight: 700; color: var(--berry); background: var(--rose-100); }
+  .mv { display: inline-flex; gap: .25rem; align-items: center; }
+  .mv .btn { padding: .25rem .55rem; }
   .tabs { display: flex; gap: .3rem; background: var(--rose-100); padding: .25rem; border-radius: 12px; }
   .tabs button { border: 0; background: none; padding: .5rem .9rem; border-radius: 9px; font-weight: 600; color: var(--muted); font-size: .9rem; }
   .tabs button.on { background: #fff; color: var(--berry); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -68,11 +71,11 @@
   .mod-h .mod-open input { flex: none; width: auto; }
   .mod-h input:hover, .mod-h input:focus { border-color: var(--line); background: #fff; outline: none; }
   .les { border: 1px solid var(--line); border-radius: 12px; padding: .8rem; margin-bottom: .55rem; background: #fff; }
-  .les-row { display: grid; grid-template-columns: 70px 1fr auto; gap: .6rem; align-items: center; }
+  .les-row { display: grid; grid-template-columns: auto 70px 1fr auto; gap: .6rem; align-items: center; }
   .les-row .input { padding: .5rem .7rem; }
   .vstate { font-size: .82rem; }
   .les-more { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .8rem; }
-  @media (max-width: 800px) { .les-more { grid-template-columns: 1fr; } .les-row { grid-template-columns: 60px 1fr; } }
+  @media (max-width: 800px) { .les-more { grid-template-columns: 1fr; } .les-row { grid-template-columns: auto 60px 1fr; } .les-row .vstate { grid-column: 1 / -1; } }
   .up { border: 1.5px dashed var(--rose-300); border-radius: 12px; padding: .8rem; text-align: center; font-size: .85rem; color: var(--muted); }
   .up.drag { background: var(--rose-100); border-color: var(--berry); }
   .prog { height: 8px; background: var(--rose-200); border-radius: 99px; overflow: hidden; margin-top: .5rem; }
@@ -134,6 +137,10 @@
     <p class="muted" style="max-width:60rem">Әр модульдің жанындағы <b>«Студенттерге ашық»</b> белгісі арқылы модульді ашасыз немесе жабасыз. Жабық модуль студентке құлыппен көрінеді.</p>
     <p class="muted" style="max-width:60rem">Әр тақырыпқа видео файлды (MP4) осы жерге жүктеңіз <b>немесе</b> Kinescope сілтемесін қойыңыз.
       Экран жазудан ең мықты қорғаныс — Kinescope-тағы DRM қорғанысы (төменде «Баптаулар» бөлімін қараңыз).</p>
+    <div class="acts" style="margin:.4rem 0 1rem;gap:.5rem;display:flex;flex-wrap:wrap">
+      <button class="btn btn-berry btn-sm" id="addModStart">+ Басына модуль қосу (мысалы «Кіріспе»)</button>
+      <button class="btn btn-line btn-sm" id="addModEnd">+ Соңына модуль қосу</button>
+    </div>
     <div id="mods"></div>
   </section>
 

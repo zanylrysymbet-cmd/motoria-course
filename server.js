@@ -630,7 +630,39 @@ adminRouter.get('/lessons', (req, res) => {
   });
 });
 
+// Жаңа модуль (мысалы «Кіріспе») — басына немесе соңына
+adminRouter.post('/modules', express.json(), (req, res) => {
+  const atStart = req.body?.where === 'start';
+  const title = String(req.body?.title || '').trim() || 'Жаңа модуль';
+  const num = String(req.body?.num ?? '').trim().slice(0, 20);
+  let pos;
+  if (atStart) { db.exec('UPDATE modules SET pos = pos + 1'); pos = 1; }
+  else pos = (db.prepare('SELECT MAX(pos) p FROM modules').get().p || 0) + 1;
+  const r = db.prepare('INSERT INTO modules (pos, num, title, is_open) VALUES (?, ?, ?, ?)').run(pos, num, title, atStart ? 1 : 0);
+  res.json({ id: Number(r.lastInsertRowid) });
+});
+adminRouter.delete('/modules/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (db.prepare('SELECT COUNT(*) c FROM lessons WHERE module_id = ?').get(id).c) return res.status(400).json({ message: 'Алдымен модульдегі тақырыптарды өшіріңіз.' });
+  db.prepare('DELETE FROM user_modules WHERE module_id = ?').run(id);
+  db.prepare('DELETE FROM modules WHERE id = ?').run(id);
+  res.json({ ok: true });
+});
+// Ретін өзгерту: көршісімен орын ауыстыру
+function swapPos(table, id, dir, scope) {
+  const cur = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
+  if (!cur) return;
+  const where = scope ? `AND ${scope} = ${Number(cur[scope])}` : '';
+  const nb = db.prepare(`SELECT * FROM ${table} WHERE pos ${dir < 0 ? '<' : '>'} ? ${where} ORDER BY pos ${dir < 0 ? 'DESC' : 'ASC'} LIMIT 1`).get(cur.pos);
+  if (!nb) return;
+  db.prepare(`UPDATE ${table} SET pos = ? WHERE id = ?`).run(nb.pos, cur.id);
+  db.prepare(`UPDATE ${table} SET pos = ? WHERE id = ?`).run(cur.pos, nb.id);
+}
+adminRouter.post('/modules/:id/move', express.json(), (req, res) => { swapPos('modules', Number(req.params.id), Number(req.body?.dir) || 1); res.json({ ok: true }); });
+adminRouter.post('/lessons/:id/move', express.json(), (req, res) => { swapPos('lessons', Number(req.params.id), Number(req.body?.dir) || 1, 'module_id'); res.json({ ok: true }); });
+
 adminRouter.patch('/modules/:id', express.json(), (req, res) => {
+  if (typeof req.body?.num === 'string') db.prepare('UPDATE modules SET num = ? WHERE id = ?').run(req.body.num.trim().slice(0, 20), Number(req.params.id));
   const t = String(req.body?.title || '').trim();
   if (t) db.prepare('UPDATE modules SET title = ? WHERE id = ?').run(t, Number(req.params.id));
   if (typeof req.body?.is_open === 'boolean') db.prepare('UPDATE modules SET is_open = ? WHERE id = ?').run(req.body.is_open ? 1 : 0, Number(req.params.id));

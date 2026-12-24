@@ -171,7 +171,9 @@
     const y = window.scrollY;
     $('mods').innerHTML = modules.map((m) => `
       <div class="card mod">
-        <div class="mod-h"><span class="tag">${esc(m.num)} МОДУЛЬ</span><input value="${esc(m.title)}" data-mod="${m.id}" title="Модуль атауын өзгерту">
+        <div class="mod-h"><input class="mod-num" value="${esc(m.num)}" data-modnum="${m.id}" title="Модуль нөмірі (мысалы I, II). Кіріспе үшін бос қалдырыңыз" placeholder="—"><input value="${esc(m.title)}" data-mod="${m.id}" title="Модуль атауын өзгерту">
+          <span class="mv"><button class="btn btn-line btn-sm" data-mmove="-1" data-mid="${m.id}" title="Жоғары">↑</button><button class="btn btn-line btn-sm" data-mmove="1" data-mid="${m.id}" title="Төмен">↓</button>
+          ${m.lessons.length ? '' : `<button class="btn btn-line btn-sm" data-moddel="${m.id}" style="color:#9b1c33">Модульді өшіру</button>`}</span>
           <label class="mod-open"><input type="checkbox" data-modopen="${m.id}" ${m.is_open ? 'checked' : ''}> ${m.is_open ? 'Студенттерге ашық' : 'Жабық'}</label></div>
         ${m.lessons.map(lessonHtml).join('')}
         <button class="btn btn-line btn-sm" data-add="${m.id}">+ Тақырып қосу</button>
@@ -193,6 +195,7 @@
   function lessonHtml(l) {
     return `<div class="les" data-id="${l.id}">
       <div class="les-row">
+        <span class="mv"><button class="btn btn-line btn-sm" data-lmove="-1" title="Жоғары">↑</button><button class="btn btn-line btn-sm" data-lmove="1" title="Төмен">↓</button></span>
         <input class="input" data-f="code" value="${esc(l.code)}">
         <input class="input" data-f="title" value="${esc(l.title)}">
         <span class="vstate">${vstate(l)}</span>
@@ -247,6 +250,7 @@
       toast(t.checked ? 'Модуль студенттерге ашылды' : 'Модуль жабылды');
       return loadLessons();
     }
+    if (t.dataset.modnum) { await api('/api/admin/modules/' + t.dataset.modnum, { method: 'PATCH', json: { num: t.value } }); toast('Модуль нөмірі сақталды'); return; }
     if (t.dataset.mod) { await api('/api/admin/modules/' + t.dataset.mod, { method: 'PATCH', json: { title: t.value } }); toast('Модуль атауы сақталды'); return; }
     const les = t.closest('.les');
     if (!les) return;
@@ -258,9 +262,25 @@
     }
   });
 
+  async function addModule(where) {
+    const title = prompt('Модуль атауы:', where === 'start' ? 'Кіріспе' : 'Жаңа модуль');
+    if (!title) return;
+    const num = where === 'start' ? '' : prompt('Модуль нөмірі (мысалы X). Бос қалдыруға болады:', '') || '';
+    await api('/api/admin/modules', { method: 'POST', json: { title, num, where } });
+    toast('Модуль қосылды'); loadLessons();
+  }
+  $('addModStart').onclick = () => addModule('start');
+  $('addModEnd').onclick = () => addModule('end');
+
   $('mods').addEventListener('click', async (e) => {
     const les = e.target.closest('.les');
     try {
+      const mm = e.target.closest('[data-mmove]');
+      if (mm) { await api(`/api/admin/modules/${mm.dataset.mid}/move`, { method: 'POST', json: { dir: Number(mm.dataset.mmove) } }); return loadLessons(); }
+      const md = e.target.closest('[data-moddel]');
+      if (md) { if (!confirm('Бос модульді өшіру керек пе?')) return; await api('/api/admin/modules/' + md.dataset.moddel, { method: 'DELETE' }); return loadLessons(); }
+      const lm = e.target.closest('[data-lmove]');
+      if (lm && les) { await api(`/api/admin/lessons/${les.dataset.id}/move`, { method: 'POST', json: { dir: Number(lm.dataset.lmove) } }); return loadLessons(); }
       if (e.target.dataset.add) {
         await api(`/api/admin/modules/${e.target.dataset.add}/lessons`, { method: 'POST', json: { title: 'Жаңа тақырып' } });
         return loadLessons();

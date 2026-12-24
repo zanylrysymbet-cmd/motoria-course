@@ -4,6 +4,7 @@
   let me = null;
   let modules = [];
   let openFlat = [];
+  const modTag = (m) => (m.num ? esc(m.num) + ' МОДУЛЬ' : esc(m.title).toUpperCase());
   const LOCK = { closed: 'Бұл модуль әлі ашылмаған', sequence: 'Алдыңғы модульді аяқтағанда ашылады' };
   let flat = [];
   let current = null;
@@ -66,11 +67,11 @@
       const open = q || (current && current.module.id === m.id);
       if (!m.open) {
         return `<div class="tm locked" data-m="${m.id}" title="${LOCK[m.lock] || LOCK.closed}">
-        <button type="button"><span class="num">${esc(m.num)}</span><span class="mt">${esc(m.title)}<small>${LOCK[m.lock] || LOCK.closed}</small></span><span class="mp">🔒</span></button>
+        <button type="button"><span class="num">${esc(m.num) || '★'}</span><span class="mt">${esc(m.title)}<small>${LOCK[m.lock] || LOCK.closed}</small></span><span class="mp">🔒</span></button>
       </div>`;
       }
       return `<div class="tm ${open ? 'open' : ''}" data-m="${m.id}">
-        <button type="button"><span class="num">${esc(m.num)}</span><span class="mt">${esc(m.title)}</span><span class="mp">${done}/${m.lessons.length}</span></button>
+        <button type="button"><span class="num">${esc(m.num) || '★'}</span><span class="mt">${esc(m.title)}</span><span class="mp">${done}/${m.lessons.length}</span></button>
         <ul>${ls.map((l) => `<li><a href="#/sabaq/${l.id}" class="${l.done ? 'done' : ''} ${l.has_video ? '' : 'novideo'} ${current && current.id === l.id ? 'active' : ''}">
           <span class="c">${esc(l.code)}</span><span>${esc(l.title)}</span><span class="st"></span></a></li>`).join('')}</ul>
       </div>`;
@@ -84,13 +85,13 @@
       const done = m.lessons.filter((l) => l.done).length;
       if (!m.open) {
         return `<div class="mod-card locked">
-        <span class="tag">🔒 ${esc(m.num)} МОДУЛЬ</span>
+        <span class="tag">🔒 ${modTag(m)}</span>
         <h3>${esc(m.title)}</h3>
         <small>${LOCK[m.lock] || LOCK.closed}</small>
       </div>`;
       }
       return `<button class="mod-card" data-first="${m.lessons[0]?.id || ''}">
-        <span class="tag">${esc(m.num)} МОДУЛЬ</span>
+        <span class="tag">${modTag(m)}</span>
         <h3>${esc(m.title)}</h3>
         <div class="bar"><i style="width:${m.lessons.length ? (done / m.lessons.length) * 100 : 0}%"></i></div>
         <small>${done} / ${m.lessons.length} тақырып</small>
@@ -221,8 +222,8 @@
     current = { ...item, hasVideo: !!d.video };
     $('overview').classList.add('hidden');
     $('lesson').classList.remove('hidden');
-    $('crumbs').innerHTML = `<span>${esc(d.module.num)} модуль</span> / <b>${esc(d.lesson.code)} ${esc(d.lesson.title)}</b>`;
-    $('lModule').textContent = `${d.module.num} МОДУЛЬ · ${d.module.title}`;
+    $('crumbs').innerHTML = `<span>${d.module.num ? esc(d.module.num) + ' модуль' : esc(d.module.title)}</span> / <b>${esc(d.lesson.code)} ${esc(d.lesson.title)}</b>`;
+    $('lModule').textContent = d.module.num ? `${d.module.num} МОДУЛЬ · ${d.module.title}` : d.module.title;
     $('lTitle').textContent = `${d.lesson.code}  ${d.lesson.title}`;
     $('lDesc').textContent = d.lesson.description || '';
     renderExtras(d);
