@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#1d0b19;font-family:Inter,sans-serif}
+#stage{position:absolute;inset:0;overflow:hidden}
+.bg{position:absolute;inset:-60px;background:radial-gradient(1200px 800px at 30% 40%,#5a1f4c 0%,#3a1233 45%,#1d0b19 100%)}
+.glow{position:absolute;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,rgba(247,221,230,.18),rgba(247,221,230,0) 65%)}
+.photo{position:absolute;right:-40px;top:0;height:1080px;width:900px;background:url(../../public/img/akerke.jpg) center 20%/cover;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 38%);mask-image:linear-gradient(90deg,transparent 0%,#000 38%)}
+.photo:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(29,11,25,.55),rgba(29,11,25,0) 40%)}
+.disc{position:absolute;width:250px;height:250px;border-radius:50%;background:#fbf9fa;display:grid;place-items:center;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.disc img{width:176px}
+.brand{position:absolute;color:#f7dde6;font-weight:600;letter-spacing:.42em;font-size:26px}
+.title{position:absolute;color:#fff;font-family:'Playfair Display',serif;font-weight:600;font-size:118px;line-height:1.02}
+.age{position:absolute;color:#f2a9c4;font-family:'Playfair Display',serif;font-size:92px}
+.line{position:absolute;height:3px;background:#f2a9c4;border-radius:2px}
+.who{position:absolute;color:#f3e6ec;font-size:34px;font-weight:500}
+.who b{color:#fff;font-weight:700}
+.word{display:inline-block}
+</style></head><body><div id="stage"></div>
+<script>
+const W=1920,H=1080;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>1-Math.pow(1-clamp(x),3);            // easeOutCubic
+const back=x=>{x=clamp(x);const c=1.6;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)}; // серпілу
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const S=document.getElementById('stage');
+function el(cls,html){const d=document.createElement('div');d.className=cls;if(html)d.innerHTML=html;S.appendChild(d);return d}
+const MODE=new URLSearchParams(location.search).get('m')||'intro';
+let R;
+if(MODE==='intro'){
+  const bg=el('bg'),g1=el('glow'),photo=el('photo'),disc=el('disc','<img src="emblem-c.png">'),brand=el('brand','MOTORIA&nbsp;KIDS'),
+   title=el('title','<span class="word">Моторлық</span><br><span class="word">онтогенез</span>'),age=el('age','0–18 ай'),line=el('line'),
+   who=el('who','<b>Ақерке Жалғасқызы</b> · Педиатр-реабилитолог');
+  const words=title.querySelectorAll('.word');
+  R=t=>{
+    // камера: баяу доғамен жақындау; планға қарай әр жылдамдық (тереңдік)
+    const cam=ease(seg(t,0,5)); const z=1+0.045*cam, dx=-18*cam, rot=-0.35+0.35*cam;
+    bg.style.transform=`scale(${1+0.02*cam}) translateX(${dx*0.3}px)`;
+    g1.style.cssText=`left:${300+80*cam}px;top:${-120+40*cam}px;opacity:${ease(seg(t,0,1.2))}`;
+    photo.style.transform=`translateX(${(1-ease(seg(t,0.35,1.6)))*120 + dx*0.6}px) scale(${1.06-0.04*cam})`;
+    photo.style.opacity=ease(seg(t,0.35,1.4));
+    S.style.transform=`scale(${z}) rotate(${rot}deg)`; S.style.transformOrigin='35% 50%';
+    // логотип ортадан ашылады (серпілумен), сосын солға көшеді
+    const p=back(seg(t,0.05,0.75)), mv=ease(seg(t,0.85,1.55));
+    const cx= W/2-125 + (97 - (W/2-125))*mv, cy= H/2-125 + (128-(H/2-125))*mv, sc=(0.2+0.8*p)*(1-0.42*mv);
+    disc.style.cssText=`left:${cx}px;top:${cy}px;transform:scale(${sc});opacity:${clamp(seg(t,0.05,0.3))};transform-origin:50% 50%`;
+    const bp=ease(seg(t,1.25,1.8));
+    brand.style.cssText=`left:${330}px;top:${236}px;opacity:${bp};transform:translateX(${(1-bp)*-30}px);letter-spacing:${0.6-0.18*bp}em`;
+    // атау сөздері кезекпен «орнына түседі»
+    title.style.cssText=`left:150px;top:340px`;
+    words.forEach((w,i)=>{const q=ease(seg(t,1.45+i*0.22,2.15+i*0.22));w.style.cssText=`opacity:${q};transform:translateY(${(1-q)*70}px);filter:blur(${(1-q)*10}px)`});
+    const a=back(seg(t,2.05,2.6)); age.style.cssText=`left:150px;top:600px;opacity:${clamp(seg(t,2.05,2.3))};transform:scale(${0.7+0.3*a});transform-origin:0 70%`;
+    const l=ease(seg(t,2.4,3.0)); line.style.cssText=`left:154px;top:760px;width:${110*l}px`;
+    const wq=ease(seg(t,2.55,3.15)); who.style.cssText=`left:150px;top:790px;opacity:${wq};transform:translateY(${(1-wq)*20}px)`;
+    // соңында қараңғыға жұмсақ ауысу (сабаққа өту)
+    document.body.style.opacity=1-ease(seg(t,4.45,5.0))*0.999;
+  };
+} else {
+  const bg=el('bg'),g1=el('glow'),disc=el('disc','<img src="emblem-c.png">'),
+   title=el('title','<span class="word">Келесі</span> <span class="word">сабақта</span> <span class="word">кездескенше!</span>'),
+   who=el('who','<b>MOTORIA KIDS</b> · Ақерке Жалғасқызы');
+  title.style.fontSize='92px';
+  const words=title.querySelectorAll('.word');
+  R=t=>{
+    const cam=ease(seg(t,0,3)); S.style.transform=`scale(${1.04-0.04*cam})`; S.style.transformOrigin='50% 50%';
+    bg.style.transform=`scale(${1.03-0.02*cam})`;
+    g1.style.cssText=`left:${W/2-450}px;top:${60-30*cam}px;opacity:${ease(seg(t,0,1))}`;
+    const p=back(seg(t,0.1,0.8)); disc.style.cssText=`left:${W/2-125}px;top:210px;transform:scale(${0.25+0.75*p}) rotate(${(1-p)*-25}deg);opacity:${clamp(seg(t,0.1,0.35))}`;
+    title.style.cssText=`left:0;right:0;top:540px;text-align:center;font-size:92px`;
+    words.forEach((w,i)=>{const q=ease(seg(t,0.55+i*0.18,1.15+i*0.18));w.style.cssText=`opacity:${q};transform:translateY(${(1-q)*50}px);filter:blur(${(1-q)*8}px)`});
+    const wq=ease(seg(t,1.35,1.9)); who.style.cssText=`left:0;right:0;top:700px;text-align:center;opacity:${wq}`;
+    document.body.style.opacity=1-ease(seg(t,2.6,3.0))*0.999;
+  };
+}
+window.renderAt=t=>R(t);
+R(0);
+</script></body></html>
