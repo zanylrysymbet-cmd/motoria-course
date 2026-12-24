@@ -171,3 +171,13 @@ body.capture-guard .player-inner { visibility: hidden; }
 .brand-badge small{font-size:.72rem;opacity:.9}
 @media (max-width:600px){.brand-badge{padding:.25rem .5rem .25rem .25rem}.brand-badge img{width:26px;height:26px}.brand-badge b{font-size:.66rem}.brand-badge small{font-size:.62rem}}
 .player:fullscreen .brand-badge{left:1.2rem;top:1.2rem}
+
+/* Бір тақырыптағы бірнеше видео */
+.vparts { margin: .9rem 0 0; display: grid; gap: .45rem; }
+.vparts.hidden { display: none; }
+.vparts-h { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--berry, #9b1f5c); }
+.vpart { display: flex; align-items: center; gap: .7rem; width: 100%; text-align: left; border: 1px solid #efd9e2; background: #fff; border-radius: 12px; padding: .65rem .8rem; font: inherit; color: inherit; cursor: pointer; }
+.vpart .n { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; background: #f7dde6; color: #9b1f5c; font-weight: 700; font-size: .85rem; }
+.vpart em { margin-left: auto; font-style: normal; font-size: .78rem; color: #9b1f5c; font-weight: 600; }
+.vpart.on { border-color: #9b1f5c; background: #fbf1f5; }
+.vpart.on .n { background: #9b1f5c; color: #fff; }

@@ -214,6 +214,54 @@
     $('playerInner').innerHTML = '';
   }
 
+  // Бір тақырыпта бірнеше видео болса — астында тізім, біреуі біткенде келесісі өзі басталады
+  function renderParts(vids, cur) {
+    let box = $('vparts');
+    if (!box) { box = document.createElement('div'); box.id = 'vparts'; box.className = 'vparts'; $('player').after(box); }
+    if (vids.length < 2) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.innerHTML = `<div class="vparts-h">Бұл тақырыпта ${vids.length} видео</div>` + vids.map((v, i) =>
+      `<button class="vpart ${i === cur ? 'on' : ''}" data-part="${i}"><span class="n">${i + 1}</span><span>${esc(v.title || (i + 1) + '-бөлім')}</span>${i === cur ? '<em>▶ қазір</em>' : ''}</button>`).join('');
+    box.onclick = (e) => { const b = e.target.closest('[data-part]'); if (b) { const i = Number(b.dataset.part); renderParts(vids, i); playPart(vids, i, true); $('player').scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
+  }
+
+  function playPart(vids, i, autoplay) {
+    stopVideo();
+    const inner = $('playerInner');
+    const v = vids[i];
+    const last = i === vids.length - 1;
+    if (!v) {
+      inner.innerHTML = '<div class="empty-video"><div><b>Бейне сабақ жақында қосылады</b>Бұл тақырыптың видеосы әлі жүктелмеген.</div></div>';
+    } else if (v.type === 'file') {
+      video = document.createElement('video');
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.setAttribute('controlsList', 'nodownload noremoteplayback nofullscreen');
+      video.disablePictureInPicture = true;
+      video.disableRemotePlayback = true;
+      video.src = v.src;
+      video.oncontextmenu = (e) => e.preventDefault();
+      video.addEventListener('timeupdate', () => {
+        if (last && !current.done && video.duration && video.currentTime / video.duration > 0.9) markDone(true);
+      });
+      video.addEventListener('ended', () => {
+        if (!last) { renderParts(vids, i + 1); playPart(vids, i + 1, true); }
+      });
+      // Толық экранда су белгісі көрінуі үшін — бүкіл плеерді толық экранға шығарамыз
+      video.addEventListener('dblclick', (e) => { e.preventDefault(); toggleFs(); });
+      inner.append(video);
+      if (autoplay) video.play().catch(() => {});
+    } else {
+      const f = document.createElement('iframe');
+      f.src = v.src;
+      f.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; gyroscope; accelerometer; clipboard-write';
+      f.setAttribute('allowfullscreen', '');
+      f.referrerPolicy = 'origin';
+      inner.append(f);
+    }
+  }
+
   async function openLesson(id) {
     stopVideo();
     const d = await api('/api/lessons/' + id).catch(() => ({ error: 'x' }));
@@ -229,33 +277,9 @@
     renderExtras(d);
     $('shield').classList.add('hidden');
 
-    const inner = $('playerInner');
-    if (!d.video) {
-      inner.innerHTML = '<div class="empty-video"><div><b>Бейне сабақ жақында қосылады</b>Бұл тақырыптың видеосы әлі жүктелмеген.</div></div>';
-    } else if (d.video.type === 'file') {
-      video = document.createElement('video');
-      video.controls = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
-      video.setAttribute('controlsList', 'nodownload noremoteplayback nofullscreen');
-      video.disablePictureInPicture = true;
-      video.disableRemotePlayback = true;
-      video.src = d.video.src;
-      video.oncontextmenu = (e) => e.preventDefault();
-      video.addEventListener('timeupdate', () => {
-        if (!current.done && video.duration && video.currentTime / video.duration > 0.9) markDone(true);
-      });
-      // Толық экранда су белгісі көрінуі үшін — бүкіл плеерді толық экранға шығарамыз
-      video.addEventListener('dblclick', (e) => { e.preventDefault(); toggleFs(); });
-      inner.append(video);
-    } else {
-      const f = document.createElement('iframe');
-      f.src = d.video.src;
-      f.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; gyroscope; accelerometer; clipboard-write';
-      f.setAttribute('allowfullscreen', '');
-      f.referrerPolicy = 'origin';
-      inner.append(f);
-    }
+    const vids = d.videos || (d.video ? [d.video] : []);
+    renderParts(vids, 0);
+    playPart(vids, 0, false);
     Protect.watermark($('wmLayer'));
 
     const idx = openFlat.findIndex((l) => l.id === id);

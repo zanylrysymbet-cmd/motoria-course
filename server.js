@@ -143,6 +143,28 @@ CREATE TABLE IF NOT EXISTS homework (
 if (!db.prepare('PRAGMA table_info(lessons)').all().some((c) => c.name === 'homework_task')) {
   db.exec("ALTER TABLE lessons ADD COLUMN homework_task TEXT NOT NULL DEFAULT ''");
 }
+// Бір тақырыптағы қосымша видеолар (2-бөлім, 3-бөлім…). 1-бөлім — lessons кестесіндегі негізгі видео.
+db.exec(`CREATE TABLE IF NOT EXISTS lesson_videos (
+  id INTEGER PRIMARY KEY,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  ref TEXT NOT NULL,
+  name TEXT,
+  size INTEGER
+);`);
+if (!db.prepare('PRAGMA table_info(lessons)').all().some((c) => c.name === 'video_title')) {
+  db.exec("ALTER TABLE lessons ADD COLUMN video_title TEXT NOT NULL DEFAULT ''");
+}
+const extraVideos = (lessonId) => db.prepare('SELECT * FROM lesson_videos WHERE lesson_id = ? ORDER BY pos, id').all(lessonId);
+const lessonsWithExtras = () => new Set(db.prepare('SELECT DISTINCT lesson_id FROM lesson_videos').all().map((r) => r.lesson_id));
+function lessonVideos(l) {
+  const out = [];
+  if (l.video_type === 'file') out.push({ type: 'file', title: l.video_title || '', src: `/media/${l.id}?v=${l.video_size || 0}` });
+  else if (l.video_type === 'embed') out.push({ type: 'embed', title: l.video_title || '', src: l.video_ref });
+  for (const v of extraVideos(l.id)) out.push({ type: 'file', title: v.title || '', src: `/media/p/${v.id}?v=${v.size || 0}` });
+  return out;
+}
 const getSetting = (k, d) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? d;
 const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, String(v));
 
@@ -219,7 +241,7 @@ function moduleAccess(user) {
     ? new Set(db.prepare('SELECT module_id FROM user_modules WHERE user_id = ?').all(user.id).map((r) => r.module_id)) : null;
   const sequential = getSetting('sequential', '0') === '1';
   const done = new Set(db.prepare('SELECT lesson_id FROM progress WHERE user_id = ?').all(user.id).map((r) => r.lesson_id));
-  const lessons = db.prepare("SELECT id, module_id FROM lessons WHERE video_type != 'none'").all();
+  const lessons = db.prepare("SELECT id, module_id FROM lessons WHERE video_type != 'none' OR id IN (SELECT lesson_id FROM lesson_videos)").all();
   let prevComplete = true;
   for (const m of mods) {
     const allowed = picked ? picked.has(m.id) : !!m.is_open;
@@ -348,12 +370,13 @@ function courseTree(userId, access) {
   const mods = db.prepare('SELECT * FROM modules ORDER BY pos').all();
   const lessons = db.prepare('SELECT * FROM lessons ORDER BY pos').all();
   const done = new Set(userId ? db.prepare('SELECT lesson_id FROM progress WHERE user_id = ?').all(userId).map((r) => r.lesson_id) : []);
+  const extras = lessonsWithExtras();
   return mods.map((m) => ({
     id: m.id, num: m.num, title: m.title,
     ...(access ? { open: access.get(m.id)?.open ?? false, lock: access.get(m.id)?.reason || null } : {}),
     lessons: lessons.filter((l) => l.module_id === m.id).map((l) => ({
       id: l.id, code: l.code, title: l.title,
-      ...(userId ? { has_video: l.video_type !== 'none', done: done.has(l.id) } : {}),
+      ...(userId ? { has_video: l.video_type !== 'none' || extras.has(l.id), done: done.has(l.id) } : {}),
     })),
   }));
 }
@@ -375,9 +398,8 @@ app.get('/api/lessons/:id', requireUser, (req, res) => {
   const m = db.prepare('SELECT * FROM modules WHERE id = ?').get(l.module_id);
   if (!moduleAccess(req.user).get(m.id)?.open) return res.status(403).json({ error: 'module_closed' });
   const done = !!db.prepare('SELECT 1 FROM progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id);
-  let video = null;
-  if (l.video_type === 'file') video = { type: 'file', src: `/media/${l.id}?v=${l.video_size || 0}` };
-  else if (l.video_type === 'embed') video = { type: 'embed', src: l.video_ref };
+  const videos = lessonVideos(l);
+  const video = videos[0] || null;
   const uid = req.user.id;
   const quizItems = db.prepare('SELECT id, text, options FROM quiz_items WHERE lesson_id = ? ORDER BY pos').all(l.id);
   const qr = db.prepare('SELECT score, total, answers, attempts, at FROM quiz_results WHERE user_id = ? AND lesson_id = ?').get(uid, l.id);
@@ -386,6 +408,7 @@ app.get('/api/lessons/:id', requireUser, (req, res) => {
     lesson: { id: l.id, code: l.code, title: l.title, description: l.description, done },
     module: { id: m.id, num: m.num, title: m.title },
     video,
+    videos,
     materials: db.prepare('SELECT id, name, size FROM lesson_files WHERE lesson_id = ? ORDER BY id').all(l.id),
     quiz: quizItems.length ? {
       items: quizItems.map((q) => ({ id: q.id, text: q.text, options: JSON.parse(q.options) })),
@@ -522,6 +545,19 @@ app.get('/media/:id', (req, res) => {
   res.sendFile(file, { acceptRanges: true, dotfiles: 'deny' }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
+// Қосымша видеолардың ағыны (2-бөлім, 3-бөлім…) — дәл сондай қорғаныспен
+app.get('/media/p/:id', (req, res) => {
+  const r = loadSession(req);
+  if (r.error) return res.status(401).end();
+  if (req.headers['sec-fetch-dest'] && !['video', 'empty'].includes(req.headers['sec-fetch-dest'])) return res.status(403).end();
+  const v = db.prepare('SELECT v.*, l.module_id FROM lesson_videos v JOIN lessons l ON l.id = v.lesson_id WHERE v.id = ?').get(Number(req.params.id));
+  if (!v) return res.status(404).end();
+  if (!moduleAccess(r.user).get(v.module_id)?.open) return res.status(403).end();
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', 'inline');
+  res.sendFile(path.join(VIDEO_DIR, path.basename(v.ref)), { acceptRanges: true, dotfiles: 'deny' }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
+});
+
 /* ------------------------------------------------------------ admin */
 const adminRouter = express.Router();
 adminRouter.use(requireAdmin);
@@ -620,7 +656,8 @@ adminRouter.get('/lessons', (req, res) => {
       ...m,
       lessons: lessons.filter((l) => l.module_id === m.id).map((l) => ({
         id: l.id, code: l.code, title: l.title, description: l.description,
-        video_type: l.video_type, video_name: l.video_name, video_size: l.video_size,
+        video_type: l.video_type, video_name: l.video_name, video_size: l.video_size, video_title: l.video_title || '',
+        parts: extraVideos(l.id).map((v) => ({ id: v.id, title: v.title, name: v.name, size: v.size })),
         embed_url: l.video_type === 'embed' ? l.video_ref : '',
         homework_task: l.homework_task || '',
         quiz_text: quizToText(l.id),
@@ -691,6 +728,7 @@ adminRouter.patch('/lessons/:id', express.json(), (req, res) => {
   const b = req.body || {};
   if ('title' in b) db.prepare('UPDATE lessons SET title = ? WHERE id = ?').run(String(b.title).trim(), id);
   if ('code' in b) db.prepare('UPDATE lessons SET code = ? WHERE id = ?').run(String(b.code).trim(), id);
+  if ('video_title' in b) db.prepare('UPDATE lessons SET video_title = ? WHERE id = ?').run(String(b.video_title).trim().slice(0, 200), id);
   if ('description' in b) db.prepare('UPDATE lessons SET description = ? WHERE id = ?').run(String(b.description), id);
   if ('homework_task' in b) db.prepare('UPDATE lessons SET homework_task = ? WHERE id = ?').run(String(b.homework_task).slice(0, 20000), id);
   if ('embed_url' in b) {
@@ -709,6 +747,7 @@ adminRouter.patch('/lessons/:id', express.json(), (req, res) => {
 adminRouter.delete('/lessons/:id', (req, res) => {
   const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.id));
   removeVideoFile(l);
+  if (l) for (const v of extraVideos(l.id)) fs.rm(path.join(VIDEO_DIR, path.basename(v.ref)), { force: true }, () => {});
   db.prepare('DELETE FROM lessons WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
@@ -723,10 +762,7 @@ function toEmbedUrl(u) {
 }
 
 // Видео файлды жүктеу (тікелей ағынмен — үлкен файлдарға жарайды)
-adminRouter.put('/lessons/:id/video', (req, res) => {
-  const id = Number(req.params.id);
-  const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(id);
-  if (!l) return res.status(404).json({ message: 'Табылмады' });
+function streamVideo(req, res, id, done) {
   const orig = decodeURIComponent(String(req.headers['x-filename'] || 'video.mp4'));
   const ext = (path.extname(orig).toLowerCase().match(/^\.(mp4|webm|mov|m4v)$/) || ['.mp4'])[0];
   const fname = `${id}-${crypto.randomBytes(8).toString('hex')}${ext}`;
@@ -749,18 +785,58 @@ adminRouter.put('/lessons/:id/video', (req, res) => {
   out.on('finish', () => {
     if (aborted) return;
     fs.renameSync(tmp, path.join(VIDEO_DIR, fname));
-    removeVideoFile(l);
-    db.prepare("UPDATE lessons SET video_type = 'file', video_ref = ?, video_name = ?, video_size = ? WHERE id = ?")
-      .run(fname, orig.slice(0, 200), size, id);
+    done(fname, orig.slice(0, 200), size);
     res.json({ ok: true, size });
   });
   out.on('error', () => { if (!res.headersSent) res.status(500).json({ message: 'Файлды сақтау мүмкін болмады.' }); });
+}
+adminRouter.put('/lessons/:id/video', (req, res) => {
+  const id = Number(req.params.id);
+  const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(id);
+  if (!l) return res.status(404).json({ message: 'Табылмады' });
+  streamVideo(req, res, id, (fname, name, size) => {
+    removeVideoFile(l);
+    db.prepare("UPDATE lessons SET video_type = 'file', video_ref = ?, video_name = ?, video_size = ? WHERE id = ?").run(fname, name, size, id);
+  });
+});
+// Келесі видео (2-бөлім, 3-бөлім…). Негізгі видео әлі жоқ болса — соны толтырады.
+adminRouter.put('/lessons/:id/parts', (req, res) => {
+  const id = Number(req.params.id);
+  const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(id);
+  if (!l) return res.status(404).json({ message: 'Табылмады' });
+  const title = decodeURIComponent(String(req.headers['x-title'] || '')).trim().slice(0, 200);
+  streamVideo(req, res, id, (fname, name, size) => {
+    const cur = db.prepare('SELECT * FROM lessons WHERE id = ?').get(id);
+    if (cur.video_type === 'none') {
+      db.prepare("UPDATE lessons SET video_type = 'file', video_ref = ?, video_name = ?, video_size = ?, video_title = ? WHERE id = ?").run(fname, name, size, title, id);
+    } else {
+      const pos = (db.prepare('SELECT MAX(pos) p FROM lesson_videos WHERE lesson_id = ?').get(id).p || 0) + 1;
+      db.prepare('INSERT INTO lesson_videos (lesson_id, pos, title, ref, name, size) VALUES (?, ?, ?, ?, ?, ?)').run(id, pos, title, fname, name, size);
+    }
+  });
+});
+adminRouter.patch('/parts/:id', express.json(), (req, res) => {
+  db.prepare('UPDATE lesson_videos SET title = ? WHERE id = ?').run(String(req.body?.title || '').trim().slice(0, 200), Number(req.params.id));
+  res.json({ ok: true });
+});
+adminRouter.post('/parts/:id/move', express.json(), (req, res) => { swapPos('lesson_videos', Number(req.params.id), Number(req.body?.dir) || 1, 'lesson_id'); res.json({ ok: true }); });
+adminRouter.delete('/parts/:id', (req, res) => {
+  const v = db.prepare('SELECT * FROM lesson_videos WHERE id = ?').get(Number(req.params.id));
+  if (v) { fs.rm(path.join(VIDEO_DIR, path.basename(v.ref)), { force: true }, () => {}); db.prepare('DELETE FROM lesson_videos WHERE id = ?').run(v.id); }
+  res.json({ ok: true });
 });
 
 adminRouter.delete('/lessons/:id/video', (req, res) => {
   const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(Number(req.params.id));
   removeVideoFile(l);
-  db.prepare("UPDATE lessons SET video_type = 'none', video_ref = NULL, video_name = NULL, video_size = NULL WHERE id = ?").run(Number(req.params.id));
+  const next = l ? extraVideos(l.id)[0] : null;
+  if (next) {
+    // 2-бөлім негізгі видеоға көтеріледі
+    db.prepare("UPDATE lessons SET video_type = 'file', video_ref = ?, video_name = ?, video_size = ?, video_title = ? WHERE id = ?").run(next.ref, next.name, next.size, next.title, l.id);
+    db.prepare('DELETE FROM lesson_videos WHERE id = ?').run(next.id);
+  } else {
+    db.prepare("UPDATE lessons SET video_type = 'none', video_ref = NULL, video_name = NULL, video_size = NULL, video_title = '' WHERE id = ?").run(Number(req.params.id));
+  }
   res.json({ ok: true });
 });
 

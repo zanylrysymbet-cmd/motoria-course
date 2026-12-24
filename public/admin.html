@@ -75,6 +75,10 @@
   .les-row .input { padding: .5rem .7rem; }
   .vstate { font-size: .82rem; }
   .les-more { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .8rem; }
+  .vlist { list-style: none; padding: 0; margin: 0 0 .7rem; display: grid; gap: .4rem; }
+  .vlist li { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: .4rem; align-items: center; background: #fbf4f7; border-radius: 10px; padding: .4rem .5rem; }
+  .vlist li small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+  @media (max-width: 800px) { .vlist li { grid-template-columns: auto 1fr; } }
   @media (max-width: 800px) { .les-more { grid-template-columns: 1fr; } .les-row { grid-template-columns: auto 60px 1fr; } .les-row .vstate { grid-column: 1 / -1; } }
   .up { border: 1.5px dashed var(--rose-300); border-radius: 12px; padding: .8rem; text-align: center; font-size: .85rem; color: var(--muted); }
   .up.drag { background: var(--rose-100); border-color: var(--berry); }

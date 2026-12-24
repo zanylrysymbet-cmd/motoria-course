@@ -187,9 +187,26 @@
   }
 
   function vstate(l) {
+    const n = (l.video_type !== 'none' ? 1 : 0) + (l.parts || []).length;
+    if (n > 1) return `<span class="pill ok">${n} видео</span>`;
     if (l.video_type === 'file') return `<span class="pill ok">Видео: ${esc(l.video_name || 'файл')} · ${fmtSize(l.video_size || 0)}</span>`;
     if (l.video_type === 'embed') return '<span class="pill ok">Видео: сілтеме</span>';
     return '<span class="pill warn">Видео жоқ</span>';
+  }
+
+  // Тақырыптағы видеолар тізімі: 1-бөлім — негізгі, қалғаны — қосымша
+  function videoList(l) {
+    const rows = [];
+    if (l.video_type !== 'none') rows.push(`<li><b>1.</b>
+      <input class="input" data-vtitle placeholder="Атауы (міндетті емес)" value="${esc(l.video_title || '')}">
+      <small class="muted">${l.video_type === 'embed' ? 'сілтеме' : esc(l.video_name || 'файл') + ' · ' + fmtSize(l.video_size || 0)}</small>
+      <span></span><button class="btn btn-line btn-sm" data-delvid style="color:#9b1c33">Өшіру</button></li>`);
+    (l.parts || []).forEach((p, i) => rows.push(`<li><b>${rows.length + 1}.</b>
+      <input class="input" data-ptitle="${p.id}" placeholder="Атауы (міндетті емес)" value="${esc(p.title || '')}">
+      <small class="muted">${esc(p.name || 'файл')} · ${fmtSize(p.size || 0)}</small>
+      <span class="mv"><button class="btn btn-line btn-sm" data-pmove="-1" data-pid="${p.id}" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn btn-line btn-sm" data-pmove="1" data-pid="${p.id}" ${i === l.parts.length - 1 ? 'disabled' : ''}>↓</button></span>
+      <button class="btn btn-line btn-sm" data-delpart="${p.id}" style="color:#9b1c33">Өшіру</button></li>`));
+    return rows.length ? `<ul class="vlist">${rows.join('')}</ul>` : '';
   }
 
   function lessonHtml(l) {
@@ -203,14 +220,16 @@
       <details style="margin-top:.5rem"><summary class="muted" style="cursor:pointer;font-size:.85rem">Видео және сипаттама</summary>
         <div class="les-more">
           <div>
+            ${videoList(l)}
             <label class="up" data-up>
               <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.m4v,.webm" hidden>
-              <b>Видео файлды таңдаңыз</b> немесе осы жерге сүйреп әкеліңіз<br><small>MP4 (H.264) ұсынылады</small>
+              ${l.video_type === 'none' && !(l.parts || []).length
+                ? '<b>Видео файлды таңдаңыз</b> немесе осы жерге сүйреп әкеліңіз<br><small>MP4 (H.264) ұсынылады</small>'
+                : `<b>+ Келесі видеоны қосу (${(l.video_type !== 'none' ? 1 : 0) + (l.parts || []).length + 1}-бөлім)</b><br><small>Студент алдыңғы видеоны көріп болғанда, бұл автоматты түрде жалғасады</small>`}
               <div class="prog hidden"><i></i></div>
             </label>
             <div class="field" style="margin-top:.7rem"><label>немесе Kinescope / басқа плеер сілтемесі</label>
               <input class="input" data-f="embed_url" placeholder="https://kinescope.io/..." value="${esc(l.embed_url)}"></div>
-            ${l.video_type !== 'none' ? '<button class="btn btn-line btn-sm" data-delvid style="color:#9b1c33">Видеоны алып тастау</button>' : ''}
           </div>
           <div class="field"><label>Сабақ сипаттамасы (студентке видеоның астында көрінеді)</label>
             <textarea class="input" data-f="description" placeholder="Қысқаша мазмұны, тапсырма, қосымша материалдар...">${esc(l.description)}</textarea>
@@ -256,6 +275,8 @@
     if (!les) return;
     if (t.type === 'file' && t.hasAttribute('data-addfile')) { if (t.files[0]) uploadMaterial(les, t.files[0]); return; }
     if (t.type === 'file') { if (t.files[0]) upload(les, t.files[0]); return; }
+    if (t.hasAttribute('data-vtitle')) { await api('/api/admin/lessons/' + les.dataset.id, { method: 'PATCH', json: { video_title: t.value } }); toast('Видео атауы сақталды'); return; }
+    if (t.dataset.ptitle) { await api('/api/admin/parts/' + t.dataset.ptitle, { method: 'PATCH', json: { title: t.value } }); toast('Видео атауы сақталды'); return; }
     if (t.dataset.f === 'code' || t.dataset.f === 'title') {
       await api('/api/admin/lessons/' + les.dataset.id, { method: 'PATCH', json: { [t.dataset.f]: t.value } });
       toast('Сақталды');
@@ -312,8 +333,16 @@
         await api('/api/admin/files/' + df.dataset.delfile, { method: 'DELETE' });
         return loadLessons();
       }
+      const pm = e.target.closest('[data-pmove]');
+      if (pm) { await api(`/api/admin/parts/${pm.dataset.pid}/move`, { method: 'POST', json: { dir: Number(pm.dataset.pmove) } }); return loadLessons(); }
+      const dp = e.target.closest('[data-delpart]');
+      if (dp) {
+        if (!confirm('Бұл видеоны өшіру керек пе?')) return;
+        await api('/api/admin/parts/' + dp.dataset.delpart, { method: 'DELETE' });
+        return loadLessons();
+      }
       if (e.target.closest('[data-delvid]')) {
-        if (!confirm('Бұл тақырыптың видеосын алып тастау керек пе?')) return;
+        if (!confirm('1-видеоны өшіру керек пе? (Келесі видео оның орнына шығады)')) return;
         await api(`/api/admin/lessons/${id}/video`, { method: 'DELETE' });
         return loadLessons();
       }
@@ -340,7 +369,7 @@
     prog.classList.remove('hidden');
     up.querySelector('b').textContent = `Жүктелуде: ${file.name}`;
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', `/api/admin/lessons/${les.dataset.id}/video`);
+    xhr.open('PUT', `/api/admin/lessons/${les.dataset.id}/parts`);
     xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = (e) => {
