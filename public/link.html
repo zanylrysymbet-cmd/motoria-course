@@ -1,0 +1,34 @@
+<!doctype html><html lang="kk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/img/logo.png"><meta name="theme-color" content="#fbf9fa"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/css/shop.css"><title>Ақерке Жалғасқызы · MOTORIA KIDS</title></head><body>
+<div class="wrap">
+  <div class="hero">
+    <img class="ava" id="ava" src="/img/akerke.jpg" alt="">
+    <h1 id="name">Ақерке Жалғасқызы</h1>
+    <div class="brand"><img src="/img/logo.png" width="22" alt="">MOTORIA KIDS</div>
+    <p id="bio" style="margin-top:10px">Педиатр-реабилитолог · Баланың моторлық дамуы</p>
+    <div class="social" id="social"></div>
+  </div>
+  <div id="links"></div>
+  <div id="prods"></div>
+  <a class="btn-link" href="/kiru">🎓 Оқу кабинетіне кіру</a>
+  <div class="foot">© MOTORIA KIDS · <a href="/oferta">Оферта</a></div>
+</div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Number(n).toLocaleString('ru-RU').replace(/,/g,' ')+' ₸';
+const dur=d=>!d?'Мерзімсіз':d%365===0?(d/365)+' жыл':d%30===0?(d/30)+' ай':d+' күн';
+fetch('/api/shop/page').then(r=>r.json()).then(d=>{
+  const p=d.profile||{};
+  if(p.photo) ava.src='/shop/img/'+p.photo; else if(p.landing_photo) ava.src=p.landing_photo;
+  if(p.name) name.textContent=p.name; if(p.bio) bio.textContent=p.bio;
+  const s=[]; const ig=(p.instagram||'').replace(/^@|https?:\/\/(www\.)?instagram\.com\//g,'').replace(/\/.*/,'');
+  if(ig) s.push('<a href="https://instagram.com/'+esc(ig)+'" target="_blank" aria-label="Instagram">📷</a>');
+  const wa=(p.whatsapp||'').replace(/\D/g,''); if(wa) s.push('<a href="https://wa.me/'+wa+'" target="_blank" aria-label="WhatsApp">💬</a>');
+  social.innerHTML=s.join('');
+  links.innerHTML=(d.links||[]).map(l=>'<a class="btn-link" href="'+esc(l.url)+'" target="_blank">'+esc(l.title)+'</a>').join('');
+  const pr=d.products||[];
+  prods.innerHTML=pr.length?'<div class="sec">Курстар мен материалдар</div>'+pr.map(x=>'<a class="prod" href="/satyp-alu/'+x.id+'">'+
+    (x.cover?'<img src="'+x.cover+'" alt="">':'<div class="ph">'+esc(x.title)+'</div>')+
+    '<div class="b"><span class="tag">'+(x.kind==='file'?'Материал':'Онлайн курс')+' · '+dur(x.days)+'</span><h3>'+esc(x.title)+'</h3>'+(x.subtitle?'<p>'+esc(x.subtitle)+'</p>':'')+
+    '<div class="row"><span class="price">'+(x.price>0?fmt(x.price):'Тегін')+(x.old_price>x.price?'<s>'+fmt(x.old_price)+'</s>':'')+'</span><span class="cta">Сатып алу</span></div></div></a>').join(''):'';
+});
+</script></body></html>

@@ -31,13 +31,14 @@
   $('tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     $('tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    ['students', 'lessons', 'inbox', 'landing', 'events', 'settings'].forEach((t) => $('t-' + t).classList.toggle('hidden', t !== b.dataset.t));
+    ['students', 'lessons', 'inbox', 'landing', 'shop', 'events', 'settings'].forEach((t) => $('t-' + t).classList.toggle('hidden', t !== b.dataset.t));
     if (b.dataset.t === 'lessons') loadLessons();
     if (b.dataset.t === 'events') loadEvents();
     if (b.dataset.t === 'inbox') loadInbox();
     if (b.dataset.t === 'landing') loadLanding();
     if (b.dataset.t === 'students') loadUsers();
     if (b.dataset.t === 'settings') loadSettings();
+    if (b.dataset.t === 'shop' && window.loadShop) window.loadShop();
   };
   $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.replace('/kiru'); };
 
@@ -96,7 +97,7 @@
           <td><input type="date" class="input" style="padding:.3rem .4rem;width:140px" data-act="until" value="${u.access_until || ''}"></td>
           <td><div class="acts">
             <button class="btn btn-line btn-sm" data-act="device" ${u.device_bound ? '' : 'disabled'} title="Студент жаңа құрылғыдан кіре алатын болады">Құрылғыны босату</button>
-            <button class="btn btn-line btn-sm" data-act="mods" title="Бұл студентке қай модульдер ашық">Модульдер: ${u.modules_mode === 'custom' ? u.module_ids.length + ' таңдалған' : 'жалпы'}</button>
+            <button class="btn btn-line btn-sm" data-act="mods" title="Бұл студентке қай модульдер ашық">Модульдер: ${u.modules_mode === 'custom' ? u.module_ids.length + ' таңдалған' : u.modules_mode === 'shop' ? 'сатып алған' : 'жалпы'}</button>
             <button class="btn btn-line btn-sm" data-act="pw">Жаңа құпиясөз</button>
             <button class="btn btn-line btn-sm" data-act="block">${u.blocked ? 'Ашу' : 'Бұғаттау'}</button>
             <button class="btn btn-line btn-sm" data-act="del" style="color:#9b1c33">Өшіру</button>

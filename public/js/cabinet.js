@@ -34,9 +34,21 @@
     $('ulogin').textContent = me.login;
     $('avatar').textContent = (me.name || me.login).split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
     await loadCourse();
+    loadPurchases();
     route();
     // Сессияны тұрақты тексеру: басқа жерден кірсе — бұл терезе жабылады
     setInterval(() => api('/api/me').catch(() => {}), 20000);
+  }
+
+  // Дүкен арқылы сатып алынған курстар мен методичкалар, кіру мерзімімен
+  async function loadPurchases() {
+    const d = await api('/api/my/purchases').catch(() => null);
+    if (!d || !d.purchases.length) return;
+    const dt = (s) => s.split('-').reverse().join('.');
+    $('myBuysList').innerHTML = d.purchases.map((p) => `<div class="buy ${p.active ? '' : 'off'}">
+      <div><b>${esc(p.title)}</b><small>${p.kind === 'file' ? 'Материал' : 'Онлайн курс'} · ${p.active ? (p.until ? dt(p.until) + ' дейін' : 'мерзімсіз') : 'мерзімі аяқталған'}</small></div>
+      ${p.file && p.active ? `<a class="btn btn-berry btn-sm" href="/shop/file/${p.id}" target="_blank">Ашу</a>` : ''}</div>`).join('');
+    $('myBuys').classList.remove('hidden');
   }
 
   async function loadCourse() {

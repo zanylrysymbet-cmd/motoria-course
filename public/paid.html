@@ -1,0 +1,26 @@
+<!doctype html><html lang="kk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/img/logo.png"><meta name="theme-color" content="#fbf9fa"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/css/shop.css"><title>Төлем · MOTORIA KIDS</title></head><body>
+<div class="wrap"><div class="card" id="box"><p class="muted">Жүктелуде…</p></div></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const token=location.pathname.split('/').pop(); const test=new URLSearchParams(location.search).has('test'); let tries=0;
+async function load(){
+  const r=await fetch('/api/shop/order/'+token); if(!r.ok){box.innerHTML='<p>Тапсырыс табылмады.</p>';return}
+  const d=await r.json();
+  if(d.status==='paid'){
+    const c=d.creds||{}; const until=d.until?('<p class="small muted">Кіру мерзімі: <b>'+d.until.split('-').reverse().join('.')+'</b> дейін</p>'):'';
+    box.innerHTML='<div style="font-size:40px">🎉</div><h2 style="font-family:var(--serif);margin:6px 0">Төлем қабылданды!</h2><p class="muted">«'+esc(d.product?.title)+'»</p>'+until+
+      (c.password?'<div class="creds">Сайт: <b>'+location.host+'/kiru</b><br>Логин: <b>'+esc(c.login)+'</b><br>Құпиясөз: <b>'+esc(c.password)+'</b></div><p class="small" style="color:#8a1c33"><b>Міндетті түрде скриншот жасап алыңыз</b> немесе жазып қойыңыз. Бір логинмен тек бір адам, бір құрылғыдан кіре алады.</p>'
+      : c.login?'<div class="creds">Бұрынғы логиніңізбен кіріңіз:<br>Логин: <b>'+esc(c.login)+'</b></div><p class="small muted">Сатып алғаныңыз кабинетіңізге қосылды.</p>':'')+
+      '<a class="cta wide" style="margin-top:14px" href="/kiru">Кабинетке кіру</a>';
+    return;
+  }
+  if(d.status==='canceled'){box.innerHTML='<p>Тапсырыс жойылған. <a href="/link">Артқа</a></p>';return}
+  if(test&&d.mode==='test'){
+    box.innerHTML='<span class="tag">ТЕСТ режимі</span><h2 style="font-family:var(--serif);margin:10px 0 6px">Төлем беті (тест)</h2><p class="muted small">Нақты төлем жүйесі қосылғанда мұнда банк беті ашылады. Қазір ақша алынбайды.</p><p style="margin:12px 0"><b>'+esc(d.product?.title)+'</b> · '+Number(d.amount).toLocaleString('ru-RU')+' ₸</p><button class="cta wide" id="pay">Төлеу (тест)</button>';
+    pay.onclick=async()=>{pay.disabled=true;await fetch('/api/shop/order/'+token+'/test-pay',{method:'POST'});load()};return;
+  }
+  box.innerHTML='<h2 style="font-family:var(--serif)">Төлем тексерілуде…</h2><p class="muted small">Бетті жаппаңыз. Бірнеше секундтан кейін логин мен құпиясөз шығады.</p>';
+  if(++tries<120) setTimeout(load,3000);
+}
+load();
+</script></body></html>

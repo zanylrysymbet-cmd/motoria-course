@@ -233,12 +233,14 @@ function publicUser(u) {
    1) студентке «таңдалған модульдер» берілсе — тек солар, әйтпесе әкімші ашқан модульдер;
    2) «кезекпен ашу» қосулы болса — алдыңғы рұқсат етілген модульдің видеосы бар
       барлық сабағы көрілгенде ғана келесісі ашылады. */
+let SHOP = { shopModules: () => new Set() };
 function moduleAccess(user) {
   const mods = db.prepare('SELECT * FROM modules ORDER BY pos').all();
   const out = new Map();
   if (user.role === 'admin') { mods.forEach((m) => out.set(m.id, { open: true })); return out; }
   const picked = user.modules_mode === 'custom'
-    ? new Set(db.prepare('SELECT module_id FROM user_modules WHERE user_id = ?').all(user.id).map((r) => r.module_id)) : null;
+    ? new Set(db.prepare('SELECT module_id FROM user_modules WHERE user_id = ?').all(user.id).map((r) => r.module_id))
+    : user.modules_mode === 'shop' ? SHOP.shopModules(user.id) : null;
   const sequential = getSetting('sequential', '0') === '1';
   const done = new Set(db.prepare('SELECT lesson_id FROM progress WHERE user_id = ?').all(user.id).map((r) => r.lesson_id));
   const lessons = db.prepare("SELECT id, module_id FROM lessons WHERE video_type != 'none' OR id IN (SELECT lesson_id FROM lesson_videos)").all();
@@ -615,7 +617,7 @@ adminRouter.patch('/users/:id', express.json(), (req, res) => {
     if (b.blocked) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   }
   if ('modules_mode' in b) {
-    const mode = b.modules_mode === 'custom' ? 'custom' : 'all';
+    const mode = ['custom', 'shop'].includes(b.modules_mode) ? b.modules_mode : 'all';
     db.prepare('UPDATE users SET modules_mode = ? WHERE id = ?').run(mode, id);
     db.prepare('DELETE FROM user_modules WHERE user_id = ?').run(id);
     if (mode === 'custom' && Array.isArray(b.module_ids)) {
@@ -1035,10 +1037,12 @@ adminRouter.post('/password', express.json(), (req, res) => {
   res.json({ ok: true });
 });
 
+const PUB = path.join(__dirname, 'public');
+// Дүкен: таплинк беті, өнімдер, тапсырыс, төлем
+SHOP = require('./shop')({ app, adminRouter, db, DATA_DIR, hashPassword, randomPassword, saveUpload, requireUser, loadSession, getSetting, setSetting, logEvent, PUB });
 app.use('/api/admin', adminRouter);
 
 /* ------------------------------------------------------------ pages */
-const PUB = path.join(__dirname, 'public');
 app.get('/kiru', (req, res) => res.sendFile(path.join(PUB, 'login.html')));
 // Телефон экранындағы қосымша (PWA) Safari-дан бөлек cookie сақтайды.
 // Сол телефонды «басқа құрылғы» деп санамау үшін, белгішеге құрылғы кодын береміз.

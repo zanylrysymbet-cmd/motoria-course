@@ -75,6 +75,11 @@
   .les-row .input { padding: .5rem .7rem; }
   .vstate { font-size: .82rem; }
   .les-more { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .8rem; }
+  .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .shop-grid { grid-template-columns: 1fr; } }
+  .chks { display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+  .chk { display: inline-flex; gap: .35rem; align-items: center; font-size: .88rem; }
+  .prod-ed { margin-bottom: 1rem; }
   .vlist { list-style: none; padding: 0; margin: 0 0 .7rem; display: grid; gap: .4rem; }
   .vlist li { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: .4rem; align-items: center; background: #fbf4f7; border-radius: 10px; padding: .4rem .5rem; }
   .vlist li small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
@@ -100,6 +105,7 @@
     <button data-t="lessons">Сабақтар және видео</button>
     <button data-t="inbox">Сұрақтар мен тапсырмалар<span id="inboxBadge"></span></button>
     <button data-t="landing">Басты бет</button>
+    <button data-t="shop">Дүкен</button>
     <button data-t="events">Бұзушылықтар</button>
     <button data-t="settings">Баптаулар</button>
   </div>
@@ -163,6 +169,15 @@
     <p class="muted" style="max-width:60rem">Сайттың басты бетіндегі мәтіндер мен фотоларды өзгертіңіз. Өрісті бос қалдырсаңыз, бастапқы мәтін көрсетіледі.
       Өзгерістер <b>«Сақтау»</b> батырмасын басқанда сайтқа шығады. <a href="/" target="_blank">Басты бетті ашу ↗</a></p>
     <form id="landForm"></form>
+  </section>
+
+  <!-- Дүкен -->
+  <section id="t-shop" class="hidden">
+    <h1>Дүкен және Taplink беті</h1>
+    <p class="muted" style="max-width:60rem">Инстаграмның профиліне қоятын бет: <a id="shopLinkA" href="/link" target="_blank"></a>.
+      Адамдар курс пен методичканы осы жерден өздері сатып алады. Төлем өткенде логин мен құпиясөз бірден беріледі,
+      ал мерзімі біткенде кабинет өзі жабылады.</p>
+    <div id="shopBox"></div>
   </section>
 
   <!-- Оқиғалар -->
@@ -229,5 +244,6 @@
 </main>
 
 <script src="/js/admin.js"></script>
+<script src="/js/admin-shop.js"></script>
 </body>
 </html>

@@ -181,3 +181,10 @@ body.capture-guard .player-inner { visibility: hidden; }
 .vpart em { margin-left: auto; font-style: normal; font-size: .78rem; color: #9b1f5c; font-weight: 600; }
 .vpart.on { border-color: #9b1f5c; background: #fbf1f5; }
 .vpart.on .n { background: #9b1f5c; color: #fff; }
+
+/* Менің сатып алғандарым */
+.buys { display: grid; gap: .6rem; margin-bottom: 1.6rem; }
+.buy { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #fff; border: 1px solid #efd9e2; border-radius: 14px; padding: .85rem 1rem; }
+.buy b { display: block; }
+.buy small { color: #7d6273; font-size: .82rem; }
+.buy.off { opacity: .55; }
